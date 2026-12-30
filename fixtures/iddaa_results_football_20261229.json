@@ -1,0 +1,418 @@
+{
+ "isSuccess": true,
+ "data": {
+  "sportId": 1,
+  "date": "2026-12-29",
+  "hasLive": false,
+  "competitions": {
+   "567": {
+    "i": 567,
+    "cid": "AU",
+    "p": 92,
+    "ic": "https://i.iddaa.com/i/iddaa/90/au.png",
+    "sn": "A-Ligi",
+    "si": "1",
+    "n": "Avustralya A-Ligi",
+    "cref": 144
+   },
+   "5576": {
+    "i": 5576,
+    "cid": "SA",
+    "p": 79,
+    "ic": "https://i.iddaa.com/i/iddaa/90/sa.png",
+    "sn": "1. Lig",
+    "si": "1",
+    "n": "Suudi Arabistan 1. Lig",
+    "cref": 9466
+   },
+   "5591": {
+    "i": 5591,
+    "cid": "JM",
+    "p": 132,
+    "ic": "https://i.iddaa.com/i/iddaa/90/jm.png",
+    "sn": "PremierLig",
+    "si": "1",
+    "n": "Jamaika Premier Lig",
+    "cref": 7777
+   },
+   "16184": {
+    "i": 16184,
+    "cid": "IR",
+    "p": 98,
+    "ic": "https://i.iddaa.com/i/iddaa/90/ir.png",
+    "sn": "Pro Ligi",
+    "si": "1",
+    "n": "İran Pro Ligi",
+    "cref": 3625
+   },
+   "37159": {
+    "i": 37159,
+    "cid": "EG",
+    "p": 52,
+    "ic": "https://i.iddaa.com/i/iddaa/90/eg.png",
+    "sn": "2. Lig",
+    "si": "1",
+    "n": "Mısır 2. LİG",
+    "cref": 14324
+   },
+   "44261": {
+    "i": 44261,
+    "cid": "IQ",
+    "p": 44361,
+    "ic": "https://i.iddaa.com/i/iddaa/90/iq.png",
+    "sn": "Irak PL",
+    "si": "1",
+    "n": "Irak Premier Ligi",
+    "cref": 103734
+   },
+   "62084": {
+    "i": 62084,
+    "cid": "SA",
+    "p": 62184,
+    "ic": "https://i.iddaa.com/i/iddaa/90/sa.png",
+    "sn": "2.Lig",
+    "si": "1",
+    "n": "Suudi Arabistan Second Division, Group A",
+    "cref": 175471
+   },
+   "69243": {
+    "i": 69243,
+    "cid": "SA",
+    "p": 296,
+    "ic": "https://i.iddaa.com/i/iddaa/90/sa.png",
+    "sn": "Second Div",
+    "si": "1",
+    "n": "Suudi Arabistan Second Division, Group B",
+    "cref": 175473
+   }
+  },
+  "events": [
+   {
+    "eventId": 3472036,
+    "betradarId": 77795398,
+    "ci": 5591,
+    "eventDate": 1798495500,
+    "homeTeam": "Tru-Juice FC",
+    "awayTeam": "Molynes",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3472045,
+    "betradarId": 77795388,
+    "ci": 5591,
+    "eventDate": 1798506000,
+    "homeTeam": "Arnett Gardens FC",
+    "awayTeam": "Cavalier FC",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3414317,
+    "betradarId": 72897482,
+    "ci": 567,
+    "eventDate": 1798533900,
+    "homeTeam": "Melbourne Victory",
+    "awayTeam": "Wellington P",
+    "phase": 2,
+    "hasStream": false,
+    "mapId": 3507465,
+    "detailType": 2
+   },
+   {
+    "eventId": 3506090,
+    "betradarId": 78189882,
+    "ci": 44261,
+    "eventDate": 1798542000,
+    "homeTeam": "AL Hussein",
+    "awayTeam": "AL Peshmerga",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3506224,
+    "betradarId": 78170496,
+    "ci": 44261,
+    "eventDate": 1798542000,
+    "homeTeam": "AL Masafee",
+    "awayTeam": "Masafi AL Shamal SC",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3414325,
+    "betradarId": 76708274,
+    "ci": 16184,
+    "eventDate": 1798545600,
+    "homeTeam": "Kheybar Khorramabad FC",
+    "awayTeam": "Esteghlal FC",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3414335,
+    "betradarId": 76382798,
+    "ci": 69243,
+    "eventDate": 1798546500,
+    "homeTeam": "AL Kawkab",
+    "awayTeam": "Jerash Club",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3458903,
+    "betradarId": 77648438,
+    "ci": 5576,
+    "eventDate": 1798547100,
+    "homeTeam": "AL Bukayriyah FC",
+    "awayTeam": "AL Najma",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3414331,
+    "betradarId": 76764876,
+    "ci": 62084,
+    "eventDate": 1798547400,
+    "homeTeam": "Hetten FC",
+    "awayTeam": "Mudhar",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3416291,
+    "betradarId": 73078982,
+    "ci": 37159,
+    "eventDate": 1798547400,
+    "homeTeam": "Telecom Egypt",
+    "awayTeam": "Entag Harby",
+    "phase": 2,
+    "hasStream": false,
+    "mapId": 3510915,
+    "detailType": 2
+   },
+   {
+    "eventId": 3414326,
+    "betradarId": 76708276,
+    "ci": 16184,
+    "eventDate": 1798548300,
+    "homeTeam": "Mes Shahr-e Babak",
+    "awayTeam": "TS Tabriz",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   },
+   {
+    "eventId": 3458909,
+    "betradarId": 77648440,
+    "ci": 5576,
+    "eventDate": 1798548300,
+    "homeTeam": "AL Akhdood",
+    "awayTeam": "AL Orubah FC",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 2
+   }
+  ],
+  "sc": {
+   "3472036": {
+    "sid": 1,
+    "id": 3472036,
+    "t": 0,
+    "s": 6,
+    "ht": {
+     "r": 3,
+     "c": 3,
+     "ht": 2
+    },
+    "at": {
+     "r": 0,
+     "c": 0,
+     "ht": 0
+    }
+   },
+   "3472045": {
+    "sid": 1,
+    "id": 3472045,
+    "t": 0,
+    "s": 6,
+    "ht": {
+     "r": 1,
+     "c": 1,
+     "ht": 1
+    },
+    "at": {
+     "r": 1,
+     "c": 1,
+     "ht": 0
+    }
+   },
+   "3414317": {
+    "sid": 1,
+    "id": 3414317,
+    "t": 1798540855209,
+    "s": 6,
+    "ht": {
+     "r": 1,
+     "c": 1,
+     "ht": 0,
+     "et": 0,
+     "pe": 0,
+     "co": 12,
+     "hco": 4,
+     "yc": 0,
+     "rc": 0
+    },
+    "at": {
+     "r": 2,
+     "c": 2,
+     "ht": 2,
+     "et": 0,
+     "pe": 0,
+     "co": 1,
+     "hco": 1,
+     "yc": 2,
+     "rc": 1
+    },
+    "min": 95,
+    "sec": 3
+   },
+   "3506090": {
+    "sid": 1,
+    "id": 3506090,
+    "t": 1798548806590,
+    "s": 6,
+    "ht": {
+     "c": 0
+    },
+    "at": {
+     "c": 1
+    },
+    "min": 91
+   },
+   "3506224": {
+    "sid": 1,
+    "id": 3506224,
+    "t": 1798549011992,
+    "s": 6,
+    "ht": {
+     "c": 0
+    },
+    "at": {
+     "c": 1
+    },
+    "min": 94
+   },
+   "3414325": {
+    "sid": 1,
+    "id": 3414325,
+    "t": 1798553210067,
+    "s": 6,
+    "ht": {
+     "r": 2,
+     "c": 2,
+     "ht": 2
+    },
+    "at": {
+     "r": 1,
+     "c": 1,
+     "ht": 0
+    }
+   },
+   "3414335": {
+    "sid": 1,
+    "id": 3414335,
+    "t": 0,
+    "s": 6,
+    "ht": {
+     "r": 1,
+     "c": 1
+    },
+    "at": {
+     "r": 2,
+     "c": 2
+    }
+   },
+   "3458903": {
+    "sid": 1,
+    "id": 3458903,
+    "t": 1798554019024,
+    "s": 6,
+    "ht": {
+     "c": 2
+    },
+    "at": {
+     "c": 3
+    },
+    "min": 90
+   },
+   "3414331": {
+    "sid": 1,
+    "id": 3414331,
+    "t": 0,
+    "s": 6,
+    "ht": {
+     "r": 1,
+     "c": 1
+    },
+    "at": {
+     "r": 0,
+     "c": 0
+    }
+   },
+   "3416291": {
+    "sid": 1,
+    "id": 3416291,
+    "t": 0,
+    "s": 6,
+    "ht": {
+     "r": 1,
+     "c": 1
+    },
+    "at": {
+     "r": 0,
+     "c": 0
+    }
+   },
+   "3414326": {
+    "sid": 1,
+    "id": 3414326,
+    "t": 1798555365507,
+    "s": 6,
+    "ht": {
+     "r": 0,
+     "c": 0,
+     "ht": 0
+    },
+    "at": {
+     "r": 1,
+     "c": 1,
+     "ht": 1
+    }
+   },
+   "3458909": {
+    "sid": 1,
+    "id": 3458909,
+    "t": 1798555007883,
+    "s": 6,
+    "ht": {
+     "c": 0
+    },
+    "at": {
+     "c": 3
+    },
+    "min": 92
+   }
+  }
+ },
+ "message": "",
+ "_captured": "2026-12-30 09:52 TR"
+}

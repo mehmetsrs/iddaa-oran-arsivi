@@ -1,0 +1,82 @@
+# iddaa.com bülten + sonuçlarını bilgisayarınız kapalıyken de arşivler.
+#
+# Arşivin "gerçek kaynağı" repodaki CSV dosyalarıdır (data/exports/*.csv): metin olduğu için
+# git farkları küçüktür. SQLite her çalıştırmada CSV'den kurulur, güncellenir, tekrar CSV'ye
+# yazılır ve ayrıca indirilebilir artifact olarak yüklenir.
+#
+# ZAMANLAMA / ÜCRETSİZ KOTA:
+#   * Public repo  : Actions dakikası sınırsız -> "*/10" veya "*/15" kullanabilirsiniz.
+#   * Private repo : ayda 2000 dk ücretsiz. Her çalıştırma ~1 dk faturalanır.
+#                    "*/30" ≈ 1490 dk/ay (güvenli). "*/15" ≈ 2980 dk/ay (kotayı AŞAR).
+#   * GitHub zamanlanmış işleri yoğunlukta 5-20 dk geciktirebilir. Bu yüzden her maçın
+#     kapanış oranının kaç dk önce yakalandığı `closing_minutes_before` alanında saklanır.
+name: iddaa-arsiv
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: iddaa-arsiv
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_PATH: data/iddaa_arsiv.sqlite
+      EXPORT_DIR: data/exports
+      BACKUP_DIR: data/backups
+      RESULTS_LOOKBACK_DAYS: "2"
+      LOG_LEVEL: INFO
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Toplayıcı yalnızca standart kütüphaneyi kullanır: pip kurulumu gerekmez.
+      - name: SQLite'ı CSV arşivinden kur
+        run: |
+          mkdir -p data/exports
+          if [ -f data/exports/matches.csv ]; then
+            python -m iddaa_arsiv restore-csv
+          else
+            python -m iddaa_arsiv init-db
+          fi
+
+      - name: iddaa.com'dan çek ve arşivle
+        id: collect
+        run: python -m iddaa_arsiv collect
+
+      # Toplama başarısızsa (exit != 0) bu adımlar çalışmaz -> repodaki önceki sağlıklı
+      # arşiv olduğu gibi kalır ve GitHub size hata e-postası gönderir.
+      - name: Arşivi commit et
+        run: |
+          git config user.name  "iddaa-arsiv-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/exports/*.csv data/exports/*.json
+          if git diff --cached --quiet; then
+            echo "Değişiklik yok."
+            exit 0
+          fi
+          git commit -m "arşiv: $(date -u +'%Y-%m-%d %H:%M') UTC"
+          for i in 1 2 3; do
+            git pull --rebase --autostash && git push && exit 0
+            sleep $((i * 10))
+          done
+          echo "Push başarısız" && exit 1
+
+      - name: SQLite artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iddaa-arsiv-sqlite
+          path: data/iddaa_arsiv.sqlite
+          retention-days: 7
+          overwrite: true

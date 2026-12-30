@@ -1,0 +1,297 @@
+"""Testler.
+
+* Parser testleri fixtures/ içindeki GERÇEK iddaa.com yanıtlarını (kırpılmış) kullanır.
+* Kilit/istatistik mantığı testleri geçici veritabanına açıkça test amaçlı değerler yazar;
+  bu değerler hiçbir zaman gerçek arşive karışmaz.
+"""
+from __future__ import annotations
+
+import io
+import json
+import sqlite3
+import urllib.error
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from iddaa_arsiv import db as dbm
+from iddaa_arsiv.collector import apply_feed, collect, RunReport
+from iddaa_arsiv.config import Settings
+from iddaa_arsiv.export import export_all, import_csv
+from iddaa_arsiv.http import FetchError, HttpClient
+from iddaa_arsiv.models import SchemaError, parse_record
+from iddaa_arsiv.providers.base import Feed, Provider
+from iddaa_arsiv.providers.iddaa import (FileReplayProvider, competition_names, parse_bulletin,
+                                         parse_results)
+from iddaa_arsiv.query import QueryParams, similar
+
+FX = Path(__file__).resolve().parent.parent / "fixtures"
+UTC = timezone.utc
+
+
+def load(name):
+    return json.loads((FX / name).read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def settings(tmp_path):
+    s = Settings()
+    s.db_path = tmp_path / "t.sqlite"
+    s.export_dir = tmp_path / "exp"
+    s.backup_dir = tmp_path / "bak"
+    return s
+
+
+@pytest.fixture
+def conn(settings):
+    c = dbm.connect(settings.db_path)
+    yield c
+    c.close()
+
+
+def earliest_kickoff(js) -> datetime:
+    return datetime.fromtimestamp(min(e["d"] for e in js["data"]["events"]), tz=UTC)
+
+
+# ---------------------------------------------------------------- parser (gerçek veri)
+@pytest.mark.parametrize("sport", ["football", "basketball"])
+def test_bulletin_parser_matches_raw_odds(sport):
+    js = load(f"iddaa_bulletin_{sport}.json")
+    comps = competition_names(load("iddaa_competitions.json"))
+    before = earliest_kickoff(js) - timedelta(minutes=5)
+    recs = parse_bulletin(js, comps, before)
+    assert recs, "fixture'da maç olmalı"
+    raw = {f"iddaa:{e['i']}": e for e in js["data"]["events"]}
+    ms_key = (1, 1) if sport == "football" else (1, 2)
+    for r in recs:
+        m = parse_record(r)  # şemaya uymalı
+        assert m.sport == sport
+        ev = raw[r["match_id"]]
+        ms = [x for x in ev["m"] if (x["t"], x["st"]) == ms_key]
+        if ms:  # sitede gösterilen 'odd' alanı birebir alınmalı
+            by_n = {o["n"]: o["odd"] for o in ms[0]["o"]}
+            assert m.odds["ms_1"] == round(by_n["1"], 3)
+            assert m.odds["ms_2"] == round(by_n["2"], 3)
+            if sport == "football":
+                assert m.odds["ms_x"] == round(by_n["0"], 3)
+            else:
+                assert "ms_x" not in m.odds  # basketbolda beraberlik yok
+
+
+def test_bulletin_skips_started_matches():
+    js = load("iddaa_bulletin_football.json")
+    after_all = datetime.fromtimestamp(max(e["d"] for e in js["data"]["events"]) + 60, tz=UTC)
+    assert parse_bulletin(js, {}, after_all) == []
+
+
+def test_football_prefers_25_line():
+    js = load("iddaa_bulletin_football.json")
+    recs = parse_bulletin(js, {}, earliest_kickoff(js) - timedelta(minutes=1))
+    lines = {r["odds"].get("ou_line") for r in recs if "ou_line" in r["odds"]}
+    assert 2.5 in lines
+
+
+def test_results_parser_real_football():
+    recs = parse_results(load("iddaa_results_football_20261229.json"))
+    assert recs
+    for r in recs:
+        m = parse_record(r)
+        assert m.status == "FINISHED" and m.ft is not None
+
+
+def test_results_basketball_overtime_included():
+    recs = {r["match_id"]: r for r in parse_results(load("iddaa_results_basketball_overtime_20261228.json"))}
+    # Elan Chalon - Asvel: normal süre 72-72, uzatma dahil 87-80 (iddaa MS uzatma dahil)
+    assert recs["iddaa:3412017"]["score"]["ft"] == [87, 80]
+    assert recs["iddaa:3412017"]["score"]["ht"] == [33, 44]
+    # 86-86 görünen (uzatma skoru eksik) maç yazılmamalı
+    assert "iddaa:3414464" not in recs
+
+
+def test_schema_change_detected():
+    with pytest.raises(SchemaError):
+        parse_bulletin({"isSuccess": True, "data": {"yeni_alan": []}}, {}, datetime.now(UTC))
+    with pytest.raises(SchemaError):
+        parse_results({"isSuccess": False, "error": {"code": "InvalidDate"}})
+
+
+# ---------------------------------------------------------------- kilit + eşleştirme
+def _test_rec(mid="t:1", kickoff="2030-01-01T20:00:00+03:00", status="SCHEDULED", odds=None,
+              score=None):
+    return {"match_id": mid, "sport": "football", "league": "TEST", "kickoff": kickoff,
+            "home": "Test Ev", "away": "Test Dep", "status": status,
+            "odds": odds or {}, "score": score or {}}
+
+
+def _apply(conn, recs, at, update_only=False):
+    rep = RunReport("test")
+    conn.execute("BEGIN")
+    apply_feed(conn, Feed("x", at, recs, update_only=update_only, label="t"), "test", 0, 0.5, rep)
+    conn.execute("COMMIT")
+    return rep
+
+
+def test_closing_odds_lock_and_result_matching(conn):
+    ko = datetime(2030, 1, 1, 17, 0, tzinfo=UTC)
+    o1 = {"ms_1": 2.0, "ms_x": 3.2, "ms_2": 3.5, "ou_line": 2.5, "ou_under": 1.9, "ou_over": 1.8}
+    o2 = {"ms_1": 1.9, "ms_x": 3.3, "ms_2": 3.8, "ou_line": 2.5, "ou_under": 1.95, "ou_over": 1.75}
+    _apply(conn, [_test_rec(odds=o1)], ko - timedelta(hours=5))
+    _apply(conn, [_test_rec(odds=o1)], ko - timedelta(hours=4))   # aynı oran: snapshot yok
+    _apply(conn, [_test_rec(odds=o2)], ko - timedelta(minutes=10))  # son oran = kapanış
+    _apply(conn, [_test_rec(odds={"ms_1": 9.9, "ms_x": 9.9, "ms_2": 9.9})], ko + timedelta(minutes=5))
+    row = conn.execute("SELECT * FROM matches").fetchone()
+    assert row["ms_1"] == 1.9 and row["ms_2"] == 3.8 and row["locked"] == 1
+    assert row["closing_minutes_before"] == 10.0
+    assert conn.execute("SELECT COUNT(*) FROM odds_snapshots").fetchone()[0] == 2
+    # sonuç farklı id ile gelir -> takım/gün anahtarıyla eşleşir
+    _apply(conn, [_test_rec(mid="other:99", status="FINISHED",
+                            score={"ht": [1, 0], "ft": [2, 1]})], ko + timedelta(hours=2), True)
+    row = conn.execute("SELECT * FROM matches").fetchone()
+    assert (row["status"], row["ht_home"], row["ht_away"], row["ft_home"], row["ft_away"]) == \
+        ("FINISHED", 1, 0, 2, 1)
+    assert row["ms_1"] == 1.9  # kapanış korunur
+    # durum geri gitmez
+    _apply(conn, [_test_rec(status="SCHEDULED")], ko + timedelta(hours=3))
+    assert conn.execute("SELECT status FROM matches").fetchone()[0] == "FINISHED"
+
+
+def test_results_do_not_create_unknown_matches(conn):
+    rep = _apply(conn, [_test_rec(status="FINISHED", score={"ft": [1, 1]})],
+                 datetime(2030, 1, 2, tzinfo=UTC), update_only=True)
+    assert rep.upserted == 0
+    assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 0
+
+
+def test_invalid_feed_not_written(conn):
+    bad = [{"match_id": "x"}] * 3 + [_test_rec()]
+    rep = _apply(conn, bad, datetime(2029, 1, 1, tzinfo=UTC))
+    assert rep.errors and conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 0
+
+
+def test_replay_real_bulletin_then_failing_source_keeps_archive(settings):
+    js = load("iddaa_bulletin_football.json")
+    at = earliest_kickoff(js) - timedelta(minutes=30)
+    p = FileReplayProvider([FX / "iddaa_bulletin_football.json"], [],
+                           FX / "iddaa_competitions.json", bulletin_fetched_at=at)
+    collect(settings, [p], now=at)
+    c = dbm.connect(settings.db_path)
+    n = c.execute("SELECT COUNT(*) FROM matches WHERE ms_1 IS NOT NULL").fetchone()[0]
+    c.close()
+    assert n > 0
+
+    class Broken(Provider):
+        name = "broken"
+
+        def fetch(self, now):
+            raise FetchError("kaynak erişilemez")
+
+    reps = collect(settings, [Broken()], now=at)
+    assert not reps[0].ok
+    c = dbm.connect(settings.db_path)
+    assert c.execute("SELECT COUNT(*) FROM matches WHERE ms_1 IS NOT NULL").fetchone()[0] == n
+    c.close()
+    assert (settings.backup_dir / "last_good.sqlite").exists()
+
+
+def test_corrupt_db_restored(settings):
+    c = dbm.connect(settings.db_path)
+    c.close()
+    dbm.backup_last_good(settings.db_path, settings.backup_dir)
+    settings.db_path.write_bytes(b"bozuk dosya" * 100)
+    assert not dbm.is_healthy(settings.db_path)
+    assert dbm.restore_last_good(settings.db_path, settings.backup_dir)
+    assert dbm.is_healthy(settings.db_path)
+
+
+# ---------------------------------------------------------------- HTTP
+def _resp(body: bytes):
+    class R(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    return R(body)
+
+
+def test_http_retry_then_success():
+    calls = []
+
+    def opener(req, timeout):
+        calls.append(1)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(req.full_url, 503, "busy", {}, None)
+        return _resp(b'{"isSuccess": true}')
+
+    c = HttpClient(max_retries=4, backoff_base=0.0, min_interval=0, opener=opener, sleep=lambda s: None)
+    assert c.get_json("https://x.test/a") == {"isSuccess": True}
+    assert len(calls) == 3
+
+
+def test_http_no_retry_on_404():
+    calls = []
+
+    def opener(req, timeout):
+        calls.append(1)
+        raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, None)
+
+    c = HttpClient(max_retries=4, min_interval=0, opener=opener, sleep=lambda s: None)
+    with pytest.raises(FetchError):
+        c.get_json("https://x.test/a")
+    assert len(calls) == 1
+
+
+# ---------------------------------------------------------------- sorgu
+def _finished(conn, i, ms, ou_line, ht, ft, sport="football"):
+    conn.execute(
+        """INSERT INTO matches (match_id, match_key, source, sport, league, kickoff_utc, home, away,
+           status, locked, ms_1, ms_x, ms_2, ou_line, ou_under, ou_over, ht_home, ht_away,
+           ft_home, ft_away, closing_minutes_before, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?,?, 'FINISHED',1, ?,?,?, ?,1.9,1.9, ?,?,?,?, 15, 'x','x')""",
+        (f"q{i}", f"k{i}", "test", sport, "TEST", f"2029-01-{i % 28 + 1:02d}T18:00:00Z", f"E{i}",
+         f"D{i}", *ms, ou_line, *ht, *ft))
+
+
+def test_query_stats(conn):
+    _finished(conn, 1, (2.0, 3.2, 3.6), 2.5, (1, 0), (2, 1))
+    _finished(conn, 2, (2.05, 3.25, 3.5), 2.5, (0, 0), (1, 1))
+    _finished(conn, 3, (1.95, 3.1, 3.7), 2.5, (1, 0), (2, 1))
+    _finished(conn, 4, (5.0, 4.0, 1.5), 2.5, (0, 1), (0, 3))  # aralık dışı
+    res = similar(conn, QueryParams(ms_1=2.0, ms_2=3.6, tol=0.1), 50, 20)
+    assert res["n"] == 3 and res["level"] == "critical"
+    assert res["ms"]["1"]["count"] == 2 and res["ms"]["X"]["count"] == 1
+    assert res["top_ft_scores"][0] == {"value": "2-1", "count": 2, "pct": 66.7}
+    assert res["ou"]["over"] == 2 and res["ou"]["under"] == 1
+    assert res["htft_results"][0]["value"] == "1/1"
+    assert similar(conn, QueryParams(ms_1=9.0), 50, 20)["level"] == "none"
+
+
+def test_basketball_query_null_draw(conn):
+    _finished(conn, 10, (1.5, None, 2.5), 160.5, (40, 38), (82, 80), "basketball")
+    res = similar(conn, QueryParams(sport="basketball", ms_1=1.5, ms_2=2.5), 50, 20)
+    assert res["n"] == 1 and res["ou"]["over"] == 1
+
+
+def test_export_roundtrip(conn, settings, tmp_path):
+    _finished(conn, 1, (2.0, 3.2, 3.6), 2.5, (1, 0), (2, 1))
+    assert export_all(conn, settings.export_dir)["matches"] == 1
+    c2 = dbm.connect(tmp_path / "restored.sqlite")
+    assert import_csv(c2, settings.export_dir)["matches"] == 1
+    r = c2.execute("SELECT ms_1, ft_home FROM matches").fetchone()
+    assert r["ms_1"] == 2.0 and r["ft_home"] == 2
+    c2.close()
+
+
+def test_web(settings, conn):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from iddaa_arsiv.web import create_app
+
+    _finished(conn, 1, (2.0, 3.2, 3.6), 2.5, (1, 0), (2, 1))
+    client = TestClient(create_app(settings))
+    r = client.get("/", params={"sport": "football", "ms_1": "2,00", "ms_2": "3.6"})
+    assert r.status_code == 200 and "ÇOK AZ ÖRNEK" in r.text and "2-1" in r.text
+    j = client.get("/api/query", params={"ms_1": "2.0"}).json()
+    assert j["n"] == 1
+    assert client.get("/api/health").json()["healthy"] is True

@@ -1,0 +1,91 @@
+{
+ "isSuccess": true,
+ "data": {
+  "sportId": 2,
+  "date": "2026-12-28",
+  "hasLive": false,
+  "competitions": {
+   "2023": {
+    "i": 2023,
+    "cid": "FR",
+    "p": 21230,
+    "ic": "https://i.iddaa.com/i/iddaa/90/fr.png",
+    "sn": "Pro A",
+    "si": "2",
+    "n": "Fransa Pro A",
+    "cref": 272
+   }
+  },
+  "events": [
+   {
+    "eventId": 3412017,
+    "betradarId": 74295872,
+    "ci": 2023,
+    "eventDate": 1798479000,
+    "homeTeam": "Elan Chalon",
+    "awayTeam": "Asvel Villeurbanne",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   }
+  ],
+  "sc": {
+   "3412017": {
+    "sid": 2,
+    "id": 3412017,
+    "t": 1798487982400,
+    "s": 10,
+    "ht": {
+     "r": 72,
+     "c": 87,
+     "qs": [
+      {
+       "s": 16,
+       "n": 1
+      },
+      {
+       "s": 17,
+       "n": 2
+      },
+      {
+       "s": 22,
+       "n": 3
+      },
+      {
+       "s": 17,
+       "n": 4
+      }
+     ],
+     "ht": 33,
+     "et": 15
+    },
+    "at": {
+     "r": 72,
+     "c": 80,
+     "qs": [
+      {
+       "s": 29,
+       "n": 1
+      },
+      {
+       "s": 15,
+       "n": 2
+      },
+      {
+       "s": 17,
+       "n": 3
+      },
+      {
+       "s": 11,
+       "n": 4
+      }
+     ],
+     "ht": 44,
+     "et": 8
+    }
+   }
+  }
+ },
+ "message": "",
+ "_captured": "2026-12-30 TR (uzatmalı maç örneği)"
+}

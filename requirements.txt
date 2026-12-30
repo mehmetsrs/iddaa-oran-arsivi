@@ -1,0 +1,6 @@
+# Toplayıcı (collect) yalnızca Python standart kütüphanesini kullanır.
+# Aşağıdakiler web paneli ve testler içindir.
+fastapi>=0.110
+uvicorn>=0.29
+pytest>=8.0
+httpx>=0.27

@@ -1,0 +1,105 @@
+{
+ "isSuccess": true,
+ "data": [
+  {
+   "i": 1147,
+   "cid": "GB",
+   "p": 216,
+   "ic": "https://i.iddaa.com/i/iddaa/90/gb.png",
+   "sn": "Premier Li",
+   "si": "1",
+   "n": "Galler Premier Lig",
+   "cref": 904
+  },
+  {
+   "i": 28089,
+   "cid": "SK",
+   "p": 28189,
+   "ic": "https://i.iddaa.com/i/iddaa/90/sk.png",
+   "sn": "Slvk Baske",
+   "si": "2",
+   "n": "Slovakya Extraliga",
+   "cref": 4398
+  },
+  {
+   "i": 402,
+   "cid": "SA",
+   "p": 37,
+   "ic": "https://i.iddaa.com/i/iddaa/90/sa.png",
+   "sn": "Pro Lig",
+   "si": "1",
+   "n": "Suudi Arabistan Pro Lig",
+   "cref": 3708
+  },
+  {
+   "i": 33266,
+   "cid": "IQ",
+   "p": 137,
+   "ic": "https://i.iddaa.com/i/iddaa/90/iq.png",
+   "sn": "Irak Ligi",
+   "si": "1",
+   "n": "Irak Ligi",
+   "cref": 7402
+  },
+  {
+   "i": 5591,
+   "cid": "JM",
+   "p": 132,
+   "ic": "https://i.iddaa.com/i/iddaa/90/jm.png",
+   "sn": "PremierLig",
+   "si": "1",
+   "n": "Jamaika Premier Lig",
+   "cref": 7777
+  },
+  {
+   "i": 3503,
+   "cid": "IT",
+   "p": 3603,
+   "ic": "https://i.iddaa.com/i/iddaa/90/it.png",
+   "sn": "Serie B",
+   "si": "2",
+   "n": "İtalya Serie B",
+   "cref": 86746
+  },
+  {
+   "i": 16330,
+   "cid": "JO",
+   "p": 78,
+   "ic": "https://i.iddaa.com/i/iddaa/90/jo.png",
+   "sn": "Ürdün ProL",
+   "si": "1",
+   "n": "Ürdün Pro Ligi",
+   "cref": 3939
+  },
+  {
+   "i": 251000,
+   "cid": "INT",
+   "p": 25,
+   "ic": "https://i.iddaa.com/i/iddaa/90/int.png",
+   "si": "2",
+   "n": "Euroleague"
+  },
+  {
+   "i": 2021,
+   "cid": "CN",
+   "p": 35,
+   "ic": "https://i.iddaa.com/i/iddaa/90/cn.png",
+   "sn": "Çin Basket",
+   "si": "2",
+   "n": "Çin CBA",
+   "cref": 10233
+  },
+  {
+   "i": 149,
+   "cid": "GB",
+   "p": 117,
+   "ic": "https://i.iddaa.com/i/iddaa/90/gb.png",
+   "sn": "Premiershi",
+   "si": "1",
+   "n": "İskoçya Premier Ligi",
+   "cref": 54
+  }
+ ],
+ "message": "",
+ "_captured": "2026-12-30 09:52 TR"
+}

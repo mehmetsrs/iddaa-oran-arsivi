@@ -1,0 +1,638 @@
+{
+ "isSuccess": true,
+ "data": {
+  "sportId": 2,
+  "date": "2026-12-29",
+  "hasLive": false,
+  "competitions": {
+   "23": {
+    "i": 23,
+    "cid": "US",
+    "p": 123,
+    "ic": "https://i.iddaa.com/i/iddaa/90/us.png",
+    "sn": "ABD Kolej",
+    "si": "2",
+    "n": "ABD Kolej Basketbol Ligi",
+    "cref": 698
+   },
+   "5522": {
+    "i": 5522,
+    "cid": "BR",
+    "p": 5622,
+    "ic": "https://i.iddaa.com/i/iddaa/90/br.png",
+    "sn": "NBB",
+    "si": "2",
+    "n": "Brezilya NBB",
+    "cref": 2896
+   },
+   "5542": {
+    "i": 5542,
+    "cid": "AR",
+    "p": 5642,
+    "ic": "https://i.iddaa.com/i/iddaa/90/ar.png",
+    "sn": "ArjUluLig",
+    "si": "2",
+    "n": "Arjantin LNB",
+    "cref": 38766
+   },
+   "24301": {
+    "i": 24301,
+    "cid": "US",
+    "p": 24401,
+    "ic": "https://i.iddaa.com/i/iddaa/90/us.png",
+    "sn": "Ncaa,Kadın",
+    "si": "2",
+    "n": "ABD Ncaa, Women",
+    "cref": 7557
+   }
+  },
+  "events": [
+   {
+    "eventId": 3412025,
+    "betradarId": 74244198,
+    "ci": 24301,
+    "eventDate": 1798491600,
+    "homeTeam": "Mississippi State (K)",
+    "awayTeam": "Jackson State Tigers",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   },
+   {
+    "eventId": 3412028,
+    "betradarId": 73434960,
+    "ci": 24301,
+    "eventDate": 1798491600,
+    "homeTeam": "N. Hampshire Wildcats (K)",
+    "awayTeam": "Stonehill Skyhawks (K)",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   },
+   {
+    "eventId": 3412031,
+    "betradarId": 74244292,
+    "ci": 24301,
+    "eventDate": 1798491600,
+    "homeTeam": "Dartmouth Big Green",
+    "awayTeam": "Vermont Catamounts (K)",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 0
+   },
+   {
+    "eventId": 3412059,
+    "betradarId": 73212218,
+    "ci": 23,
+    "eventDate": 1798495200,
+    "homeTeam": "Old Dominion Monarchs",
+    "awayTeam": "Charleston Southern Buccaneers",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   },
+   {
+    "eventId": 3412011,
+    "betradarId": 74320922,
+    "ci": 5522,
+    "eventDate": 1798497000,
+    "homeTeam": "Unifacisa",
+    "awayTeam": "Basquete Cearense",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   },
+   {
+    "eventId": 3412034,
+    "betradarId": 74148334,
+    "ci": 24301,
+    "eventDate": 1798498800,
+    "homeTeam": "South Carolina (K)",
+    "awayTeam": "Gardner-Webb Runnin' Bulldogs",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 0
+   },
+   {
+    "eventId": 3412036,
+    "betradarId": 73905000,
+    "ci": 24301,
+    "eventDate": 1798498800,
+    "homeTeam": "Virginia Cavaliers (K)",
+    "awayTeam": "Norfolk St Spartans (K)",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   },
+   {
+    "eventId": 3489672,
+    "betradarId": 78031128,
+    "ci": 5542,
+    "eventDate": 1798499100,
+    "homeTeam": "Ferro Carril",
+    "awayTeam": "CA San Lorenzo De Almagro",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   },
+   {
+    "eventId": 3414497,
+    "betradarId": 73435254,
+    "ci": 24301,
+    "eventDate": 1798502400,
+    "homeTeam": "West Florida Argonauts",
+    "awayTeam": "UT Arlington Mavericks(K)",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 0
+   },
+   {
+    "eventId": 3414512,
+    "betradarId": 74490016,
+    "ci": 24301,
+    "eventDate": 1798502400,
+    "homeTeam": "Auburn Tigers (K)",
+    "awayTeam": "South Alabama Jaguars (K)",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   },
+   {
+    "eventId": 3414523,
+    "betradarId": 73935598,
+    "ci": 24301,
+    "eventDate": 1798502400,
+    "homeTeam": "Miami Hurricanes (K)",
+    "awayTeam": "Bethune Cookman Wild(K)",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   },
+   {
+    "eventId": 3414536,
+    "betradarId": 73051594,
+    "ci": 23,
+    "eventDate": 1798502400,
+    "homeTeam": "Kentucky Wildcats",
+    "awayTeam": "Gardner-Webb Runnin' Bulldogs",
+    "phase": 2,
+    "hasStream": false,
+    "detailType": 3
+   }
+  ],
+  "sc": {
+   "3412025": {
+    "sid": 2,
+    "id": 3412025,
+    "t": 1798498821855,
+    "s": 6,
+    "ht": {
+     "c": 85,
+     "qs": [
+      {
+       "s": 16,
+       "n": 1
+      },
+      {
+       "s": 17,
+       "n": 2
+      },
+      {
+       "s": 30,
+       "n": 3
+      },
+      {
+       "s": 22,
+       "n": 4
+      },
+      {
+       "s": 85,
+       "n": 5
+      }
+     ]
+    },
+    "at": {
+     "c": 44,
+     "qs": [
+      {
+       "s": 4,
+       "n": 1
+      },
+      {
+       "s": 20,
+       "n": 2
+      },
+      {
+       "s": 12,
+       "n": 3
+      },
+      {
+       "s": 8,
+       "n": 4
+      },
+      {
+       "s": 44,
+       "n": 5
+      }
+     ]
+    }
+   },
+   "3412028": {
+    "sid": 2,
+    "id": 3412028,
+    "t": 1798498509932,
+    "s": 6,
+    "ht": {
+     "c": 58,
+     "qs": [
+      {
+       "s": 20,
+       "n": 1
+      },
+      {
+       "s": 11,
+       "n": 2
+      },
+      {
+       "s": 10,
+       "n": 3
+      },
+      {
+       "s": 17,
+       "n": 4
+      },
+      {
+       "s": 58,
+       "n": 5
+      }
+     ]
+    },
+    "at": {
+     "c": 56,
+     "qs": [
+      {
+       "s": 14,
+       "n": 1
+      },
+      {
+       "s": 16,
+       "n": 2
+      },
+      {
+       "s": 17,
+       "n": 3
+      },
+      {
+       "s": 9,
+       "n": 4
+      },
+      {
+       "s": 56,
+       "n": 5
+      }
+     ]
+    }
+   },
+   "3412031": {
+    "sid": 2,
+    "id": 3412031,
+    "t": 0,
+    "s": 6
+   },
+   "3412059": {
+    "sid": 2,
+    "id": 3412059,
+    "t": 1798502288571,
+    "s": 6,
+    "ht": {
+     "c": 84,
+     "qs": [
+      {
+       "s": 84,
+       "n": 5
+      }
+     ]
+    },
+    "at": {
+     "c": 83,
+     "qs": [
+      {
+       "s": 83,
+       "n": 5
+      }
+     ]
+    }
+   },
+   "3412011": {
+    "sid": 2,
+    "id": 3412011,
+    "t": 1798503664664,
+    "s": 6,
+    "ht": {
+     "r": 101,
+     "c": 101,
+     "qs": [
+      {
+       "s": 26,
+       "n": 1
+      },
+      {
+       "s": 28,
+       "n": 2
+      },
+      {
+       "s": 23,
+       "n": 3
+      },
+      {
+       "s": 24,
+       "n": 4
+      }
+     ],
+     "ht": 54
+    },
+    "at": {
+     "r": 76,
+     "c": 76,
+     "qs": [
+      {
+       "s": 15,
+       "n": 1
+      },
+      {
+       "s": 12,
+       "n": 2
+      },
+      {
+       "s": 27,
+       "n": 3
+      },
+      {
+       "s": 22,
+       "n": 4
+      }
+     ],
+     "ht": 27
+    }
+   },
+   "3412034": {
+    "sid": 2,
+    "id": 3412034,
+    "t": 0,
+    "s": 6
+   },
+   "3412036": {
+    "sid": 2,
+    "id": 3412036,
+    "t": 1798505661875,
+    "s": 6,
+    "ht": {
+     "c": 80,
+     "qs": [
+      {
+       "s": 18,
+       "n": 1
+      },
+      {
+       "s": 23,
+       "n": 2
+      },
+      {
+       "s": 22,
+       "n": 3
+      },
+      {
+       "s": 17,
+       "n": 4
+      },
+      {
+       "s": 80,
+       "n": 5
+      }
+     ]
+    },
+    "at": {
+     "c": 41,
+     "qs": [
+      {
+       "s": 8,
+       "n": 1
+      },
+      {
+       "s": 13,
+       "n": 2
+      },
+      {
+       "s": 6,
+       "n": 3
+      },
+      {
+       "s": 14,
+       "n": 4
+      },
+      {
+       "s": 41,
+       "n": 5
+      }
+     ]
+    }
+   },
+   "3489672": {
+    "sid": 2,
+    "id": 3489672,
+    "t": 0,
+    "s": 6,
+    "ht": {
+     "r": 91,
+     "c": 91,
+     "qs": [
+      {
+       "s": 29,
+       "n": 1
+      },
+      {
+       "s": 25,
+       "n": 2
+      },
+      {
+       "s": 20,
+       "n": 3
+      },
+      {
+       "s": 17,
+       "n": 4
+      }
+     ],
+     "ht": 54
+    },
+    "at": {
+     "r": 80,
+     "c": 80,
+     "qs": [
+      {
+       "s": 25,
+       "n": 1
+      },
+      {
+       "s": 16,
+       "n": 2
+      },
+      {
+       "s": 26,
+       "n": 3
+      },
+      {
+       "s": 13,
+       "n": 4
+      }
+     ],
+     "ht": 41
+    }
+   },
+   "3414497": {
+    "sid": 2,
+    "id": 3414497,
+    "t": 0,
+    "s": 6
+   },
+   "3414512": {
+    "sid": 2,
+    "id": 3414512,
+    "t": 1798509584619,
+    "s": 6,
+    "ht": {
+     "c": 79,
+     "qs": [
+      {
+       "s": 21,
+       "n": 1
+      },
+      {
+       "s": 17,
+       "n": 2
+      },
+      {
+       "s": 27,
+       "n": 3
+      },
+      {
+       "s": 14,
+       "n": 4
+      },
+      {
+       "s": 79,
+       "n": 5
+      }
+     ]
+    },
+    "at": {
+     "c": 61,
+     "qs": [
+      {
+       "s": 20,
+       "n": 1
+      },
+      {
+       "s": 14,
+       "n": 2
+      },
+      {
+       "s": 10,
+       "n": 3
+      },
+      {
+       "s": 17,
+       "n": 4
+      },
+      {
+       "s": 61,
+       "n": 5
+      }
+     ]
+    }
+   },
+   "3414523": {
+    "sid": 2,
+    "id": 3414523,
+    "t": 1798509306998,
+    "s": 6,
+    "ht": {
+     "c": 75,
+     "qs": [
+      {
+       "s": 24,
+       "n": 1
+      },
+      {
+       "s": 17,
+       "n": 2
+      },
+      {
+       "s": 24,
+       "n": 3
+      },
+      {
+       "s": 10,
+       "n": 4
+      },
+      {
+       "s": 75,
+       "n": 5
+      }
+     ]
+    },
+    "at": {
+     "c": 36,
+     "qs": [
+      {
+       "s": 6,
+       "n": 1
+      },
+      {
+       "s": 10,
+       "n": 2
+      },
+      {
+       "s": 10,
+       "n": 3
+      },
+      {
+       "s": 10,
+       "n": 4
+      },
+      {
+       "s": 36,
+       "n": 5
+      }
+     ]
+    }
+   },
+   "3414536": {
+    "sid": 2,
+    "id": 3414536,
+    "t": 1798509099959,
+    "s": 6,
+    "ht": {
+     "c": 73,
+     "qs": [
+      {
+       "s": 73,
+       "n": 5
+      }
+     ]
+    },
+    "at": {
+     "c": 60,
+     "qs": [
+      {
+       "s": 60,
+       "n": 5
+      }
+     ]
+    }
+   }
+  }
+ },
+ "message": "",
+ "_captured": "2026-12-30 09:52 TR"
+}

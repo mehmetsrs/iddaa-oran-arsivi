@@ -1,0 +1,147 @@
+# İddaa Oran Arşivi ve Benzer Oran Skor Sorgulama
+
+Türkiye yasal iddaa bültenindeki **futbol** ve **basketbol** maçlarının **maç öncesi son (kapanış)
+oranlarını** doğrudan **iddaa.com**'dan arşivler, maç bitince **İY / MS skorlarını** yine iddaa.com
+sonuç servisinden eşleştirir. Bahis oynarken "bu orandaki maçlar geçmişte nasıl bitti?" sorusunu
+web paneli veya komut satırından yanıtlar.
+
+## Veri dürüstlüğü — önce bunu okuyun
+
+* **Tüm oranlar ve skorlar gerçek iddaa.com verisidir.** Sistem, iddaa.com web sitesinin kendi
+  kullandığı herkese açık JSON servislerini okur (robots.txt tüm botlara `Allow: /` veriyor):
+  * Bülten: `sportsbookv2.iddaa.com/sportsbook/events?st=1|2`
+  * Sonuçlar: `statisticsv2.iddaa.com/live-results?sportId=1|2&date=YYYYMMDD`
+* Arşive kaydedilen oran, sitede gösterilen oranla aynı alandır (`odd`). 30.12.2026'da
+  Coventry–Brentford için ekran ile kayıt karşılaştırıldı: 3.89 / 3.64 / 1.57, İY 4.22 / 2.26 / 2.03,
+  2.5 Alt/Üst 2.10 / 1.43 — birebir aynı.
+* **Arşiv boş başlar ve gün gün dolar.** iddaa'nın sonuç servisi yalnızca son ~3 günü veriyor,
+  geçmiş oranları hiç vermiyor. Bu yüzden geçmişe dönük doldurma yapılamaz ve yapılmaz; hiçbir
+  tahmini/uydurma veri üretilmez. Anlamlı istatistik için birkaç hafta–ay birikim gerekir.
+  Panel örneklem azsa bunu açıkça uyarı olarak gösterir.
+* Bu resmi bir API değildir; iddaa servis adreslerini veya yapısını değiştirebilir. Sistem bunu
+  algılar (`SchemaError`), o çalıştırmada hiçbir şey yazmaz ve mevcut arşivi korur.
+  Çözüm için: `python scripts/capture_fixtures.py` + `python -m pytest` ile neyin değiştiğini görün.
+* Geçmiş istatistik gelecekteki sonucu garanti etmez.
+
+## Kurulum (Windows, ilk çalıştırma)
+
+```powershell
+python -m pip install -r requirements.txt
+```
+```powershell
+python -m pytest -q
+```
+```powershell
+python -m iddaa_arsiv collect
+```
+```powershell
+python -m iddaa_arsiv serve
+```
+Tarayıcıda: http://127.0.0.1:8000
+
+`collect` bir kez çalıştırıldığında o anki bülteni (≈ 200-250 maç) kaydeder. Bilgisayar kapalıyken
+de düzenli çalışması için **[DEPLOY.md](DEPLOY.md)** → GitHub Actions (ücretsiz) kurulumunu yapın.
+
+## Günlük kullanım
+
+**Web paneli** — `python -m iddaa_arsiv serve`
+Spor dalı, MS 1 / X / 2, ± tolerans, Alt / Üst oranı, çizgi ve lig girin → Sorgula.
+Gösterilenler: örneklem sayısı ve uyarı, 1/X/2 ve İY 1/X/2 yüzdeleri, MS ve İY Alt/Üst yüzdeleri
+(her maçın kendi çizgisine göre), en sık MS skorları, en sık İY skorları, İY/MS sonuç dağılımı,
+en sık İY/MS skor çiftleri ve eşleşen maç listesi.
+
+**Komut satırı**
+```powershell
+python -m iddaa_arsiv query --sport football --ms1 1.85 --ms2 4.10 --tol 0.10 --line 2.5
+```
+```powershell
+python -m iddaa_arsiv query --sport basketball --ms1 1.40 --ms2 2.80 --under 1.85 --over 1.85
+```
+```powershell
+python -m iddaa_arsiv status
+```
+Diğer seçenekler: `--msx`, `--ou-tol`, `--league "Süper Lig"`, `--max-minutes 60`
+(yalnızca kapanışı başlamadan en çok 60 dk önce yakalanmış maçlar), `--json`.
+
+Örneklem uyarıları: `< 20` maç **ÇOK AZ ÖRNEK**, `< 50` **az örnek** (`.env` ile değiştirilebilir).
+
+## Kapanış oranı ve skor eşleştirme mantığı
+
+1. Her çalıştırmada bülten çekilir; **yalnızca henüz başlamamış** maçlar işlenir (canlı oran
+   kapanış sayılmaz). Oran değiştiyse `odds_snapshots`'a yeni satır eklenir ve `matches` içindeki
+   kapanış alanları güncellenir; `closing_captured_at` ve `closing_minutes_before` kaydedilir.
+2. Maç saati geldiğinde (`kickoff - LOCK_MINUTES_BEFORE`) `locked=1` olur. Kilitli maçın kapanış
+   oranları **bir daha asla değişmez**. Ertelenen (skoru olmayan, tarihi ileri alınmış) maçın kilidi açılır.
+3. Sonuç servisi bugün + önceki 2 gün için taranır. `phase=2` (bitti) maçlar `FINISHED` olur,
+   İY ve MS skorları yazılır; ilk yarısı bitmiş canlı maçlar `HT` olur. Eşleşme iddaa maç
+   kimliğiyle (`iddaa:<eventId>`), yoksa spor + TR günü + normalize takım adıyla yapılır.
+   Sonuç beslemesi arşivde olmayan maç açmaz.
+4. Skor kuralları (gerçek veriyle doğrulandı): futbolda MS = normal süre skoru (iddaa MS 90 dk);
+   basketbolda MS = **uzatmalar dahil** (iddaa "Uzt. Dahil"); basketbolda İY yoksa 1.+2. çeyrek
+   toplamı. Uzatma skoru henüz işlenmemiş (berabere görünen) basketbol maçı yazılmaz, sonraki
+   çalıştırmada tekrar denenir.
+5. Durum geri gitmez (FINISHED → SCHEDULED olmaz).
+
+Pazarlar: Futbol `Maç Sonucu`, `Alt/Üst` (ana çizgi 2.5), `1. Yarı Sonucu`, `1. Yarı Alt/Üst`
+(1.5, yoksa en dengeli çizgi). Basketbol `Maç Sonucu (Uzt. Dahil)` (X = boş), `Toplam Sayı Alt/Üst`,
+`1. Yarı Sonucu`, `1. Yarı Toplam Sayı Alt/Üst`.
+
+## Hata toleransı
+
+* HTTP: zaman aşımı, 408/429/5xx için üstel geri çekilme + jitter, `Retry-After` desteği, aynı
+  sunucuya istekler arası en az `HTTP_MIN_INTERVAL` sn. Bir çalıştırma ≈ 9 istek yapar.
+* Her uç nokta ayrı denenir: biri çökse diğerleri işlenir, hata `collector_runs` tablosuna ve loga yazılır.
+* Bir beslemedeki kayıtların %50'den fazlası şemaya uymazsa o besleme hiç yazılmaz.
+* Her besleme ayrı SAVEPOINT içinde yazılır; hata olursa yalnızca o besleme geri alınır.
+* Çalıştırma öncesi `data/backups/last_good.sqlite` alınır; sonrasında bütünlük kontrolü başarısızsa
+  geri yüklenir. Hiçbir kaynaktan veri alınamazsa `collect` çıkış kodu 3 döner (Actions commit etmez).
+* CSV/JSON yedek: `data/exports/matches.csv`, `matches.json`, `odds_snapshots.csv`.
+  SQLite kaybolursa: `python -m iddaa_arsiv restore-csv`.
+
+## Klasör yapısı
+
+```
+iddaa_arsiv/
+  config.py          ayarlar (.env)
+  models.py          normalize kayıt + doğrulama
+  db.py              SQLite şema, sağlık kontrolü, yedek/geri yükleme
+  http.py            retry/backoff/rate-limit HTTP istemcisi
+  providers/
+    base.py          Provider arayüzü (yeni kaynak eklemek için)
+    iddaa.py         iddaa.com bülten + sonuç provider'ı, parser'lar, FileReplayProvider
+  collector.py       kilit, snapshot, sonuç eşleştirme
+  query.py           benzer oran istatistikleri
+  export.py          CSV/JSON yedek ve geri kurma
+  cli.py             komut satırı
+  web.py             FastAPI paneli
+fixtures/            iddaa.com'dan yakalanmış GERÇEK, kırpılmış örnek yanıtlar (yalnızca test)
+scripts/
+  capture_fixtures.py  fixtures'ı iddaa.com'dan yeniden yakalar
+  test.ps1 / test.sh   testleri çalıştırır
+tests/test_system.py
+.github/workflows/archive.yml
+Dockerfile, DEPLOY.md, .env.example, requirements.txt
+```
+
+## Testler
+
+```powershell
+powershell -File scripts\test.ps1
+```
+Parser testleri `fixtures/` içindeki gerçek iddaa yanıtlarıyla çalışır. Kilit ve istatistik
+testleri geçici bir veritabanına açıkça test amaçlı değerler yazar; bunlar gerçek arşive karışmaz.
+Fixture'lar test içindir, arşiv veritabanına yazılmaz.
+
+## Tablolar
+
+`matches`: match_id, match_key, source, sport, league, kickoff_utc, home, away, status
+(SCHEDULED/HT/FINISHED), locked, ms_1, ms_x, ms_2, ou_line, ou_under, ou_over, ht_1, ht_x, ht_2,
+ht_ou_line, ht_under, ht_over, closing_captured_at, closing_minutes_before, ht_home, ht_away,
+ft_home, ft_away, created_at, updated_at.
+`odds_snapshots`: her oran değişikliği (fetched_at, minutes_to_kickoff, tüm oran alanları).
+`collector_runs`: her çalıştırmanın özeti ve hataları.
+Saatler UTC saklanır, panelde Türkiye saatiyle (UTC+3) gösterilir.
+
+## Sorumlu oyun
+Bu araç yalnızca geçmiş veriyi gösterir; kazanç garantisi vermez. 18 yaş altı bahis oynayamaz.
+Yardım için: Yeşilay Danışmanlık Merkezi (YEDAM) 115.
