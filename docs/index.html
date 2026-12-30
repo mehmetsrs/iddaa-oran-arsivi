@@ -36,7 +36,10 @@ tr.det td{background:#fffbeb;text-align:left;padding:8px}
 .sum{background:#fff;border-radius:12px;padding:10px;margin-bottom:8px;font-size:14px;line-height:1.7;box-shadow:0 1px 2px #0001}
 .warn{color:#92400e;font-weight:600}.crit{color:#991b1b;font-weight:600}
 .more{display:block;width:100%;padding:12px;margin:8px 0;border:0;border-radius:10px;background:#15803d;color:#fff;font-size:15px}
-th.da{background:#7c2d12}tr.sec.live td{background:#fee2e2;color:#991b1b}.lvb{display:inline-block;background:#dc2626;color:#fff;border-radius:6px;padding:0 5px;font-size:11px;font-weight:700}td.lvs{color:#dc2626}.pre{color:#64748b;font-size:11px;font-weight:400}.foot{font-size:12px;color:#64748b;margin:10px 2px}
+th.da{background:#7c2d12}tr.sec.live td{background:#fee2e2;color:#991b1b}.lvb{display:inline-block;background:#dc2626;color:#fff;border-radius:6px;padding:0 5px;font-size:11px;font-weight:700}td.lvs{color:#dc2626}
+tr.lv td{background:#ffe4e6}tr.lv td.st{border-left:4px solid #dc2626}
+tr.lv.lvda td{background:#ffedd5}tr.lv.lvda td.st{border-left-color:#ea580c}tr.lv.lvda .lvb{background:#ea580c}
+tr.lv.pick td{background:#fde68a}.pre{color:#64748b;font-size:11px;font-weight:400}.foot{font-size:12px;color:#64748b;margin:10px 2px}
 td .vw{position:sticky;left:6px;max-width:calc(100vw - 40px);white-space:normal}
 #load{padding:20px;text-align:center;color:#64748b}
 </style>
@@ -189,14 +192,14 @@ function liveRows(rows,NC,mt){
   if(mt&&mt.any)L=L.filter(m=>m===livePick||mt.ok(upOdds(m),`${m.h} ${m.a} ${m.lg}`));
   if(!L.length)return;
   const c=cols(), dc=dcols();
-  rows.push(`<tr class="sec live"><td class="st" colspan="${NC}">🔴 Canlı maçlar (${L.length}) — maç başı oranları; devre arasına girince kahverengi sütunlara devre arası oranları gelir, parantez içi maç öncesi</td></tr>`);
+  rows.push(`<tr class="sec live"><td class="st" colspan="${NC}">🔴 Canlı maçlar (${L.length}) — kırmızı satır: oynanıyor, turuncu: devre arası. Maç başı oranları; devre arasına girince kahverengi sütunlara devre arası oranları gelir, parantez içi maç öncesi</td></tr>`);
   for(const m of L){const o=upOdds(m), d=m.da;
     const when=m.st==='DA'?'DEVRE ARASI':(m.min!=null&&sport==='f'?m.min+"'":(CODE[m.code]||'canlı'));
     const ht=m.ht?m.ht.join('-'):'–';
     const dv=k=>{if(!d)return '–';const ix={da1:0,dax:1,da2:2,h1:3,hx:4,h2:5,du:7,do:8}[k],px={da1:9,dax:10,da2:11,h1:12,hx:13,h2:14,du:15,do:16}[k];
       if(k==='dl'){if(d[6]==null)return '';const need=sport==='f'&&m.ht?d[6]-m.ht[0]-m.ht[1]:null;return d[6]+(need>0?`<div class="tm">2Y ${need}</div>`:'')}
       return d[ix]==null?'':n2(d[ix])+pre(d[px]);};
-    rows.push(`<tr class="up lv${m===livePick?' pick':''}" data-l="${LIVE.indexOf(m)}"><td class="l mt st"><span class="lvb">${esc(when)}</span> ${esc(m.h)} – ${esc(m.a)}<div class="tm">${esc(m.t.slice(11))} · ${esc(m.lg)}</div></td>`+
+    rows.push(`<tr class="up lv${m.st==='DA'?' lvda':''}${m===livePick?' pick':''}" data-l="${LIVE.indexOf(m)}"><td class="l mt st"><span class="lvb">${esc(when)}</span> ${esc(m.h)} – ${esc(m.a)}<div class="tm">${esc(m.t.slice(11))} · ${esc(m.lg)}</div></td>`+
       c.map(x=>`<td class="${x[2]||''}">${x[1]==='cz'?(o.cz??''):n2(o[x[1]])}</td>`).join('')+
       `<td class="grp sc">${ht}</td><td class="grp">${n2(o.i1)}</td><td>${n2(o.ix)}</td><td>${n2(o.i2)}</td>`+
       dc.map(x=>`<td class="${x[2]||''}">${dv(x[1])}</td>`).join('')+
