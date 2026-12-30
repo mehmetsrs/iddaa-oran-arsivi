@@ -324,10 +324,16 @@ def parse_live(results_js) -> list[dict]:
         st = live_state(sport, sc.get("s")) if sport else None
         if not st or not isinstance(ev.get("eventDate"), (int, float)):
             continue
+        h, a = sc.get("ht") or {}, sc.get("at") or {}
         out.append({"match_id": f"iddaa:{ev.get('eventId')}", "sport": sport,
                     "kickoff": datetime.fromtimestamp(ev["eventDate"], tz=timezone.utc).isoformat(),
                     "home": ev.get("homeTeam"), "away": ev.get("awayTeam"), "live_state": st,
-                    "book_id": ev.get("mapId") or ev.get("eventId")})
+                    "book_id": ev.get("mapId") or ev.get("eventId"),
+                    # canlı skor (c = şu anki) ve dakika (yalnızca futbolda gelir)
+                    "live_score": [h.get("c"), a.get("c")] if isinstance(h.get("c"), int)
+                    and isinstance(a.get("c"), int) else None,
+                    "live_min": sc.get("min") if isinstance(sc.get("min"), int) else None,
+                    "live_code": sc.get("s")})
     return out
 
 

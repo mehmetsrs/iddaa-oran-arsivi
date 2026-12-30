@@ -156,14 +156,18 @@ def apply_live(conn, raw: dict, fetched_at: datetime) -> bool:
     """Canlı durum + devre arası oranları. Oranlar yalnızca devre arasında (DA) yazılır; her
     turda yenilenir, 2. yarı başlayınca son devre arası değerinde kalır."""
     try:
-        rec = parse_record({k: v for k, v in raw.items() if k not in ("live_state", "ht_odds", "book_id")}
+        rec = parse_record({k: v for k, v in raw.items()
+                            if k not in ("live_state", "ht_odds", "book_id", "live_score", "live_min", "live_code")}
                            | {"status": "SCHEDULED"})
     except SchemaError:
         return False
     row = _find(conn, rec)
     if row is None:
         return False
-    sets = {"live_state": raw.get("live_state")}
+    sets = {"live_state": raw.get("live_state"), "live_min": raw.get("live_min"),
+            "live_code": raw.get("live_code"), "live_at": to_iso(fetched_at)}
+    if raw.get("live_score"):
+        sets["live_home"], sets["live_away"] = raw["live_score"]
     odds = raw.get("ht_odds") or {}
     if raw.get("live_state") == "DA" and odds:
         # 3'lü gruplar bütün olarak yenilenir; devre biterken askıya alınan (gelmeyen) pazar
@@ -173,7 +177,7 @@ def apply_live(conn, raw: dict, fetched_at: datetime) -> bool:
             if any(odds.get(c) is not None for c in grp):
                 for c in grp:
                     sets[c] = odds.get(c)
-        if len(sets) > 1:
+        if any(c in sets for c in HT_ODDS_COLS):
             sets["ht_odds_at"] = to_iso(fetched_at)
     conn.execute(f"UPDATE matches SET {', '.join(k + '=?' for k in sets)} WHERE match_id=?",
                  (*sets.values(), row["match_id"]))

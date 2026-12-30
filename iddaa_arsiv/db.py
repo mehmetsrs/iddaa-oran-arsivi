@@ -44,7 +44,9 @@ CREATE TABLE IF NOT EXISTS matches (
     h2_1 REAL, h2_x REAL, h2_2 REAL,       -- 2. Yarı Sonucu
     live_ou_lines TEXT, h2_ou_lines TEXT,  -- maç toplamı / 2. yarı Alt/Üst çizgileri (sıkıştırılmış)
     ht_odds_at TEXT,
-    h2_pre TEXT,                           -- maç öncesi 2. Yarı Sonucu (iddaa 2_36) "1=..|x=..|2=.."
+    h2_pre TEXT,
+    live_home INTEGER, live_away INTEGER,  -- canlı skor (son görülen)
+    live_min INTEGER, live_code INTEGER, live_at TEXT,                           -- maç öncesi 2. Yarı Sonucu (iddaa 2_36) "1=..|x=..|2=.."
     ht_home INTEGER, ht_away INTEGER,
     ft_home INTEGER, ft_away INTEGER,
     created_at TEXT NOT NULL,
@@ -104,7 +106,9 @@ NEW_MATCH_COLS = {"ou_lines": "TEXT", "ht_ou_lines": "TEXT", "score_odds": "TEXT
                   "markets_captured_at": "TEXT", "live_state": "TEXT",
                   "live_ms_1": "REAL", "live_ms_x": "REAL", "live_ms_2": "REAL",
                   "h2_1": "REAL", "h2_x": "REAL", "h2_2": "REAL",
-                  "live_ou_lines": "TEXT", "h2_ou_lines": "TEXT", "ht_odds_at": "TEXT", "h2_pre": "TEXT"}
+                  "live_ou_lines": "TEXT", "h2_ou_lines": "TEXT", "ht_odds_at": "TEXT", "h2_pre": "TEXT",
+                  "live_home": "INTEGER", "live_away": "INTEGER", "live_min": "INTEGER",
+                  "live_code": "INTEGER", "live_at": "TEXT"}
 
 
 def _migrate(conn) -> None:

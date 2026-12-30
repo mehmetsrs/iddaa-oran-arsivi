@@ -97,6 +97,9 @@ def watch(settings, minutes: float, git_push: bool = False, commit_every: float 
             except Exception:  # site verisi arşivi asla durdurmasın
                 log.exception("Site verisi yazılamadı")
             interval = next_interval(conn, utcnow())
+            live_now = conn.execute("SELECT 1 FROM matches WHERE live_state IN ('1Y','2Y') AND live_at > ? "
+                                    "AND status != 'FINISHED' LIMIT 1",
+                                    (to_iso(utcnow() - timedelta(minutes=20)),)).fetchone() is not None
             at_ht = conn.execute("SELECT 1 FROM matches WHERE live_state='DA' AND kickoff_utc > ? LIMIT 1",
                                  (to_iso(utcnow() - timedelta(hours=4)),)).fetchone() is not None
         finally:
@@ -104,7 +107,8 @@ def watch(settings, minutes: float, git_push: bool = False, commit_every: float 
         remaining = deadline - time.monotonic()
         last_turn = minutes <= 0 or remaining <= interval + 30
         # devre arasında site 3 dk'da bir güncellensin (devre arası ~15 dk sürer)
-        every = min(commit_every, 3) if at_ht else commit_every
+        # canlı maç varken skorlar sitede taze kalsın: 5 dk; devre arasında 3 dk
+        every = min(commit_every, 3) if at_ht else (min(commit_every, 5) if live_now else commit_every)
         if git_push and (time.monotonic() - last_commit >= every * 60 or last_turn):
             if commit_and_push(settings.export_dir, f"arşiv: {utcnow():%Y-%m-%d %H:%M} UTC",
                                extra=(settings.site_dir / "data",)):

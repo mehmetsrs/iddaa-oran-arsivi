@@ -59,6 +59,13 @@ yenilenir. Aynı yan yana tablo ve arama satırı; bir bülten maçına dokununc
 tüm Alt/Üst çizgileri ile skor oranları açılır. Telefonda tarayıcı menüsünden "Ana ekrana ekle" ile
 uygulama gibi kullanılabilir. Arşiv seçimi "son 2 yıl" (hızlı) veya "tüm yıllar".
 
+## Canlı maçlar
+
+Telefon sitesinin en üstünde şu an oynanan maçlar listelenir (🔴): dakika (basketbolda periyot), canlı
+skor (MS sütununda kırmızı), maç başı oranları ve maç devre arasına girince devre arası oranları.
+Maç içinde sürekli değişen canlı oranlar gösterilmez; yalnızca maç başı ve devre arası. Sayfa açıkken
+her dakika yenilenir; canlı maç varken veri 5 dk'da bir, devre arasında 3 dk'da bir gönderilir.
+
 ## Devre arası oranları (2. yarı)
 
 İlk yarı bitince iddaa canlı oranları devre skoruna göre yeniler. Sistem maçları canlı sonuç

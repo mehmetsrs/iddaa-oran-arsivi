@@ -12,7 +12,7 @@ Bitmiş maç satırı (dizi, sırası sabit — docs/index.html bunu okur):
        da* = devre arasında yenilenen canlı Maç Sonucu, 2y* = canlı 2. Yarı Sonucu,
        da_çizgi/alt/üst = devre skoruna göre yenilenen maç Alt/Üst (basketbolda Toplam Sayı), en dengeli çizgi;
        ö_* = aynı pazarların MAÇ ÖNCESİ (kapanış) oranları -> sitede parantez içinde.
-    docs/data/live.json   son 6 saatte devre arası oranı alınan maçlar (tüm çizgileriyle)
+    docs/data/live.json   şu an oynanan maçlar: canlı skor, maç başı ve devre arası oranları
 """
 from __future__ import annotations
 
@@ -52,15 +52,27 @@ def _lines_json(packed):
 
 
 def _live(conn) -> list:
+    """Şu an oynanan maçlar (son 20 dk'da canlı görülmüş, bitmemiş): canlı skor/dakika, maç başı
+    oranları ve devre arasına girildiyse devre arası oranları."""
     rows = conn.execute(
-        "SELECT * FROM matches WHERE ht_odds_at IS NOT NULL AND ht_odds_at > ? ORDER BY kickoff_utc DESC",
-        (to_iso(utcnow() - timedelta(hours=6)),)).fetchall()
-    return [{"s": "f" if r["sport"] == "football" else "b", "t": _tr(r["kickoff_utc"]), "lg": r["league"] or "",
-             "h": r["home"], "a": r["away"], "st": r["live_state"], "at": _tr(r["ht_odds_at"])[11:],
-             "ht": None if r["ht_home"] is None else [r["ht_home"], r["ht_away"]],
-             "ft": None if r["ft_home"] is None or r["status"] != "FINISHED" else [r["ft_home"], r["ft_away"]],
-             "o": [_r(r["ms_1"]), _r(r["ms_x"]), _r(r["ms_2"])], "da": _ht_cols(r),
-             "lou": _lines_json(r["live_ou_lines"]), "pou": _lines_json(r["ou_lines"])} for r in rows]
+        "SELECT * FROM matches WHERE live_at IS NOT NULL AND live_at > ? AND status != 'FINISHED' "
+        "AND live_state IN ('1Y','DA','2Y') ORDER BY kickoff_utc, league",
+        (to_iso(utcnow() - timedelta(minutes=20)),)).fetchall()
+    out = []
+    for r in rows:
+        u25, o25 = _ou25(r)
+        out.append({
+            "s": "f" if r["sport"] == "football" else "b", "t": _tr(r["kickoff_utc"]), "lg": r["league"] or "",
+            "h": r["home"], "a": r["away"], "st": r["live_state"], "code": r["live_code"], "min": r["live_min"],
+            "sc": None if r["live_home"] is None else [r["live_home"], r["live_away"]],
+            "ht": None if r["ht_home"] is None or r["live_state"] == "1Y" else [r["ht_home"], r["ht_away"]],
+            "o": [_r(r["ms_1"]), _r(r["ms_x"]), _r(r["ms_2"]), r["ou_line"], _r(r["ou_under"]), _r(r["ou_over"]),
+                  u25, o25, _r(r["ht_1"]), _r(r["ht_x"]), _r(r["ht_2"])],
+            "da": _ht_cols(r) if r["ht_odds_at"] else None,
+            "at": _tr(r["ht_odds_at"])[11:] if r["ht_odds_at"] else None,
+            "lou": _lines_json(r["live_ou_lines"]), "pou": _lines_json(r["ou_lines"]),
+        })
+    return out
 
 
 def _write(path: Path, obj) -> bool:
