@@ -35,9 +35,72 @@ SPORT_IDS = {1: "football", 2: "basketball"}
 
 MARKETS = {
     "football": {"ms": (1, 1), "ou": (2, 101), "ht": (2, 88), "ht_ou": (2, 60),
-                 "score": (2, 86), "ht_score": (2, 717)},
+                 "score": (2, 86), "ht_score": (2, 717), "h2": (2, 36)},
     "basketball": {"ms": (1, 2), "ou": (2, 114), "ht": (2, 621), "ht_ou": (2, 116)},
 }
+# ---- Canlı (maç içi) ----
+# Canlı durum kodu: sonuç servisindeki sc.s. Anlamları iddaa.com'un kendi kodundaki tablodan
+# (30.12.2026): 1 Canlı, 2 "1.Y", 4 "D.A" (devre arası), 3 "2.Y", 5/6 "Bitti";
+# basketbol 15-18 "1.P".."4.P", 25 ve 49 "ARA"; 72-79 ikinci şema (72 1.P, 73-74 2.P, 75 ara->3.P).
+HT_CODES = {"football": {4, 49}, "basketball": {25, 49, 75}}
+FIRST_HALF_CODES = {"football": {1, 2}, "basketball": {15, 16, 47, 72, 73, 74}}
+FINISHED_CODES = {5, 6, 10, 12}
+
+# Devre arasında yenilenen canlı oranlar (t=4). iddaa'nın maç sayfasındaki adlarla eşleştirildi.
+# Adlar iddaa'nın resmi pazar listesinden ({sportsbook}/get_market_config, 30.12.2026):
+#   futbol    : 4_4 Maç Sonucu | 4_321 2. Yarı Sonucu | 4_14 Alt/Üst {sov}
+#   basketbol : 4_71 Maç Sonucu (Uzt. Dahil) | 4_140 Toplam Sayı Alt/Üst (Uzt. Dahil) {sov}
+# iddaa'da "2. Yarı Alt/Üst" pazarı YOK (ne maç öncesi ne canlı). Devre arasında maçın Alt/Üst
+# çizgileri devre skoruna göre yenilenir; 2. yarıda gereken gol = çizgi - devre golleri.
+# Maç öncesi karşılığı: 2_36 "2. Yarı Sonucu" (bültende h2 olarak saklanır).
+LIVE_MARKETS = {
+    "football": {"ms": (4, 4), "h2": (4, 321), "ou": (4, 14)},
+    "basketball": {"ms": (4, 71), "ou": (4, 140)},
+}
+
+
+def live_state(sport: str, s) -> str | None:
+    """sc.s -> '1Y' (ilk yarı) | 'DA' (devre arası) | '2Y' (ikinci yarı) | 'MS' (bitti)."""
+    if not isinstance(s, int):
+        return None
+    if s in HT_CODES[sport]:
+        return "DA"
+    if s in FIRST_HALF_CODES[sport]:
+        return "1Y"
+    if s in FINISHED_CODES:
+        return "MS"
+    return "2Y"
+
+
+def _lines(markets: list[dict]) -> dict:
+    out = {}
+    for m in markets:
+        try:
+            line = float(str(m.get("sov")).replace(",", "."))
+        except ValueError:
+            continue
+        for o in m["o"]:
+            name, odd = str(o.get("n")).strip(), o.get("odd")
+            if name in ("Alt", "Üst") and isinstance(odd, (int, float)) and odd > 1.0:
+                out.setdefault(line, {})["under" if name == "Alt" else "over"] = odd
+    return out
+
+
+def parse_halftime_odds(ev: dict, sport: str) -> dict:
+    """Devre arasındaki canlı maç detayından oranlar -> matches sütunları."""
+    from ..models import pack_lines
+    mk = LIVE_MARKETS[sport]
+    ms = _three_way(_open_markets(ev, mk["ms"]))
+    out = {"live_ms_1": ms.get("1"), "live_ms_x": ms.get("x"), "live_ms_2": ms.get("2"),
+           "live_ou_lines": pack_lines(_lines(_open_markets(ev, mk["ou"])))}
+    if "h2" in mk:
+        h2 = _three_way(_open_markets(ev, mk["h2"]))
+        out.update({"h2_1": h2.get("1"), "h2_x": h2.get("x"), "h2_2": h2.get("2")})
+    # canlıda askıya alınan seçenek 1.00 görünür: oran değildir
+    return {k: v for k, v in out.items()
+            if v not in (None, "") and not (isinstance(v, (int, float)) and v <= 1.0)}
+
+
 # Bülten listesi her maç için yalnızca birkaç pazar verir; Maç Skoru, İY Skoru ve tüm
 # Alt/Üst çizgileri maç detayında ({sportsbook}/event/<id>) gelir.
 _RESULT_KEYS = {"1": "1", "0": "x", "X": "x", "2": "2"}
@@ -120,6 +183,10 @@ def extra_markets(ev: dict, sport: str) -> list[dict]:
                 if name in ("Alt", "Üst") and o.get("odd") is not None:
                     out.append({"market": market, "line": line,
                                 "outcome": "under" if name == "Alt" else "over", "odd": o["odd"]})
+    for market in ("h2",):
+        if market in mk:
+            for k, odd in _three_way(_open_markets(ev, mk[market])).items():
+                out.append({"market": market, "line": 0, "outcome": k, "odd": odd})
     for market in ("score", "ht_score"):
         if market not in mk:
             continue
@@ -224,7 +291,7 @@ def parse_results(results_js) -> list[dict]:
             if hh is not None and ah is not None:
                 score["ht"] = [hh, ah]
         elif phase == 1 and hh is not None and ah is not None and \
-                "ht" in home and "ht" in away:
+                live_state(sport, sc.get("s")) in ("DA", "2Y"):
             status, score = "HT", {"ht": [hh, ah]}
         else:
             continue
@@ -240,6 +307,27 @@ def parse_results(results_js) -> list[dict]:
             "status": status,
             "score": score,
         })
+    return out
+
+
+def parse_live(results_js) -> list[dict]:
+    """Oynanan maçların canlı durumu: [{match_id, sport, kickoff, home, away, live_state, book_id}].
+    book_id: canlı oranların durduğu sportsbook kimliği (sonuç servisindeki mapId, yoksa eventId)."""
+    data = _payload(results_js)
+    scores = data.get("sc") or {}
+    out = []
+    for ev in _payload(results_js, "events"):
+        if ev.get("phase") != 1:
+            continue
+        sc = scores.get(str(ev.get("eventId"))) or {}
+        sport = SPORT_IDS.get(sc.get("sid")) or SPORT_IDS.get(data.get("sportId"))
+        st = live_state(sport, sc.get("s")) if sport else None
+        if not st or not isinstance(ev.get("eventDate"), (int, float)):
+            continue
+        out.append({"match_id": f"iddaa:{ev.get('eventId')}", "sport": sport,
+                    "kickoff": datetime.fromtimestamp(ev["eventDate"], tz=timezone.utc).isoformat(),
+                    "home": ev.get("homeTeam"), "away": ev.get("awayTeam"), "live_state": st,
+                    "book_id": ev.get("mapId") or ev.get("eventId")})
     return out
 
 
@@ -265,6 +353,26 @@ class IddaaProvider(Provider):
         if minutes_to_kickoff <= 60:
             return 8
         return 25
+
+    def _halftime_feed(self, live_recs: list[dict], errors: list) -> Feed:
+        """Devre arasındaki maçların canlı oranlarını çek (her turda; son çekim geçerli olur)."""
+        n = 0
+        for rec in live_recs:
+            if rec["live_state"] != "DA" or n >= self.s.halftime_max_per_run:
+                continue
+            n += 1
+            try:
+                js = self.client.get_json(f"{self.s.sportsbook_base}/event/{rec['book_id']}")
+                if not (isinstance(js, dict) and js.get("isSuccess")):
+                    continue  # iddaa bu maçı canlı bahse açmamış: oran yok, hata değil
+                ev = _payload(js)
+                if isinstance(ev, dict) and ev.get("m"):
+                    rec["ht_odds"] = parse_halftime_odds(ev, rec["sport"])
+            except Exception as exc:
+                errors.append(f"devre/{rec['book_id']}: {exc}")
+                log.warning("Devre arası oranları alınamadı (%s): %s", rec["book_id"], exc)
+        fetched = datetime.now(timezone.utc).replace(microsecond=0)
+        return Feed("live", fetched, live_recs, update_only=True, label=f"canlı/{n} devre arası")
 
     def fetch(self, now: datetime) -> list[Feed]:
         feeds: list[Feed] = []
@@ -317,6 +425,7 @@ class IddaaProvider(Provider):
                                   fetched, self.s.football_ou_line, self.s.football_ht_ou_line)
             feeds.append(Feed("bulletin", fetched, recs, label=f"detay/{len(detail_events)} maç"))
         today = now.astimezone(TR_TZ).date()
+        live_recs: list[dict] = []
         for back in range(self.s.results_lookback_days, -1, -1):
             day = (today - timedelta(days=back)).strftime("%Y%m%d")
             for sid, sport in SPORT_IDS.items():
@@ -331,9 +440,13 @@ class IddaaProvider(Provider):
                     fetched = datetime.now(timezone.utc).replace(microsecond=0)
                     feeds.append(Feed("results", fetched, parse_results(js), update_only=True,
                                       label=f"sonuç/{sport}/{day}"))
+                    if back <= 1:  # gece yarısını geçen maçlar dünkü listede kalır
+                        live_recs += parse_live(js)
                 except Exception as exc:
                     errors.append(f"sonuç/{sport}/{day}: {exc}")
                     log.error("Sonuçlar alınamadı (%s %s): %s", sport, day, exc)
+        if live_recs:
+            feeds.append(self._halftime_feed(live_recs, errors))
         if not feeds:
             raise RuntimeError("iddaa: hiçbir uç noktadan veri alınamadı -> " + " | ".join(errors))
         self.last_errors = errors

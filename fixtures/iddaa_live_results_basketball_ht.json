@@ -1,0 +1,108 @@
+{
+ "isSuccess": true,
+ "data": {
+  "sportId": 2,
+  "events": [
+   {
+    "eventId": 3416335,
+    "betradarId": 73713714,
+    "ci": 2176,
+    "eventDate": 1798650000,
+    "homeTeam": "Cb Breogan",
+    "awayTeam": "Leyma Basquet Coruna",
+    "phase": 1,
+    "hasStream": false,
+    "detailType": 1
+   },
+   {
+    "eventId": 3416331,
+    "betradarId": 73451968,
+    "ci": 619,
+    "eventDate": 1798651800,
+    "homeTeam": "Braunschweig",
+    "awayTeam": "Hamburg Towers",
+    "phase": 1,
+    "hasStream": false,
+    "detailType": 1
+   }
+  ],
+  "sc": {
+   "3416335": {
+    "sid": 2,
+    "id": 3416335,
+    "t": 1798653685967,
+    "s": 25,
+    "ht": {
+     "r": 48,
+     "c": 48,
+     "qs": [
+      {
+       "s": 21,
+       "n": 1
+      },
+      {
+       "s": 27,
+       "n": 2
+      }
+     ],
+     "ht": 48
+    },
+    "at": {
+     "r": 56,
+     "c": 56,
+     "qs": [
+      {
+       "s": 29,
+       "n": 1
+      },
+      {
+       "s": 27,
+       "n": 2
+      }
+     ],
+     "ht": 56
+    },
+    "min": 0,
+    "sec": 0
+   },
+   "3416331": {
+    "sid": 2,
+    "id": 3416331,
+    "t": 1798654162993,
+    "s": 16,
+    "ht": {
+     "r": 34,
+     "c": 34,
+     "qs": [
+      {
+       "s": 23,
+       "n": 1
+      },
+      {
+       "s": 11,
+       "n": 2
+      }
+     ],
+     "ht": 34
+    },
+    "at": {
+     "r": 34,
+     "c": 34,
+     "qs": [
+      {
+       "s": 25,
+       "n": 1
+      },
+      {
+       "s": 9,
+       "n": 2
+      }
+     ],
+     "ht": 34
+    },
+    "min": 1,
+    "sec": 53
+   }
+  }
+ }
+}

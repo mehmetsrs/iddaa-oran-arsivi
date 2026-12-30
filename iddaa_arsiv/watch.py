@@ -32,6 +32,12 @@ def next_interval(conn, now) -> int:
     def exists(sql, *args):
         return conn.execute(sql, args).fetchone() is not None
 
+    # devre arası: oranlar her turda yenilenir; ilk yarısı 30+ dk süren maçta devre arası yakındır
+    if exists("SELECT 1 FROM matches WHERE live_state='DA' AND kickoff_utc > ? LIMIT 1",
+              to_iso(now - timedelta(hours=4))) or \
+            exists("SELECT 1 FROM matches WHERE live_state='1Y' AND kickoff_utc <= ? AND kickoff_utc > ? LIMIT 1",
+                   to_iso(now - timedelta(minutes=30)), to_iso(now - timedelta(hours=3))):
+        return 90
     soon20 = to_iso(now + timedelta(minutes=20))
     soon75 = to_iso(now + timedelta(minutes=75))
     nowi = to_iso(now)
@@ -91,11 +97,15 @@ def watch(settings, minutes: float, git_push: bool = False, commit_every: float 
             except Exception:  # site verisi arşivi asla durdurmasın
                 log.exception("Site verisi yazılamadı")
             interval = next_interval(conn, utcnow())
+            at_ht = conn.execute("SELECT 1 FROM matches WHERE live_state='DA' AND kickoff_utc > ? LIMIT 1",
+                                 (to_iso(utcnow() - timedelta(hours=4)),)).fetchone() is not None
         finally:
             conn.close()
         remaining = deadline - time.monotonic()
         last_turn = minutes <= 0 or remaining <= interval + 30
-        if git_push and (time.monotonic() - last_commit >= commit_every * 60 or last_turn):
+        # devre arasında site 3 dk'da bir güncellensin (devre arası ~15 dk sürer)
+        every = min(commit_every, 3) if at_ht else commit_every
+        if git_push and (time.monotonic() - last_commit >= every * 60 or last_turn):
             if commit_and_push(settings.export_dir, f"arşiv: {utcnow():%Y-%m-%d %H:%M} UTC",
                                extra=(settings.site_dir / "data",)):
                 log.info("Arşiv GitHub'a gönderildi.")

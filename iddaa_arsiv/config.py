@@ -35,6 +35,7 @@ class Settings:
     football_ht_ou_line: float = 1.5
     detail_window_minutes: int = 150   # başlamasına bu kadar dk kalan maçların detayını çek
     detail_max_per_run: int = 80
+    halftime_max_per_run: int = 60      # devre arasındaki maç başına canlı oran isteği
     http_timeout: float = 20.0
     http_max_retries: int = 4
     http_backoff_base: float = 2.0
@@ -67,6 +68,7 @@ def get_settings() -> Settings:
     s.db_path = path("DB_PATH", s.db_path)
     s.export_dir = path("EXPORT_DIR", s.export_dir)
     s.site_dir = path("SITE_DIR", s.site_dir)
+    s.halftime_max_per_run = int(os.environ.get("HALFTIME_MAX_PER_RUN", s.halftime_max_per_run))
     s.backup_dir = path("BACKUP_DIR", s.backup_dir)
     if e.get("PROVIDERS"):
         s.providers = [x.strip() for x in e["PROVIDERS"].split(",") if x.strip()]

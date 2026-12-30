@@ -37,7 +37,7 @@ MARKET_GROUPS = {
 ODDS_FIELDS = tuple(f for g in MARKET_GROUPS.values() for f in g)
 LINE_FIELDS = ("ou_line", "ht_ou_line")
 # Ek kapanış pazarları (closing_markets tablosu)
-EXTRA_MARKETS = ("ou", "ht_ou", "score", "ht_score")
+EXTRA_MARKETS = ("ou", "ht_ou", "score", "ht_score", "h2")  # h2: 2. Yarı Sonucu (maç öncesi)
 
 TR_TZ = timezone(timedelta(hours=3))  # Türkiye 2016'dan beri sabit UTC+3
 
@@ -66,6 +66,14 @@ def unpack_lines(s: str | None) -> dict:
     return out
 
 
+def balanced_line(packed: str | None):
+    """Sıkıştırılmış çizgilerden Alt ve Üst oranı birbirine en yakın olanı: (çizgi, alt, üst)."""
+    full = [(k, v["under"], v["over"]) for k, v in unpack_lines(packed).items() if v.get("under") and v.get("over")]
+    if not full:
+        return None, None, None
+    return min(full, key=lambda c: abs(c[1] - c[2]))
+
+
 def pack_scores(d: dict) -> str | None:
     return "|".join(f"{k}={v:g}" for k, v in sorted(d.items(), key=lambda kv: kv[1])) if d else None
 
@@ -84,7 +92,7 @@ def unpack_scores(s: str | None) -> dict:
 def markets_to_columns(markets: list) -> dict:
     """[(market, line, outcome, odd)] -> {kolon: packed} (yalnızca gelen pazarlar)."""
     lines = {"ou": {}, "ht_ou": {}}
-    scores = {"score": {}, "ht_score": {}}
+    scores = {"score": {}, "ht_score": {}, "h2": {}}
     for market, line, outcome, odd in markets:
         if market in lines:
             lines[market].setdefault(line, {})[outcome] = odd
@@ -99,6 +107,8 @@ def markets_to_columns(markets: list) -> dict:
         cols["score_odds"] = pack_scores(scores["score"])
     if scores["ht_score"]:
         cols["ht_score_odds"] = pack_scores(scores["ht_score"])
+    if scores["h2"]:
+        cols["h2_pre"] = pack_scores(scores["h2"])   # "1=1.94|x=2.56|2=3.78"
     return cols
 
 

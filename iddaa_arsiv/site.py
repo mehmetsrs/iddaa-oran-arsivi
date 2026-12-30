@@ -6,16 +6,22 @@
 
 Bitmiş maç satırı (dizi, sırası sabit — docs/index.html bunu okur):
     [tarih_tr, lig, ev, dep, ms1, msx, ms2, ou_çizgi, ou_alt, ou_üst, alt25, üst25,
-     iy1, iyx, iy2, iy_ev, iy_dep, ms_ev, ms_dep]
+     iy1, iyx, iy2, iy_ev, iy_dep, ms_ev, ms_dep,
+     da1, dax, da2,  2y1, 2yx, 2y2,  da_çizgi, da_alt, da_üst,
+     ö_ms1, ö_msx, ö_ms2,  ö_2y1, ö_2yx, ö_2y2,  ö_alt, ö_üst]
+       da* = devre arasında yenilenen canlı Maç Sonucu, 2y* = canlı 2. Yarı Sonucu,
+       da_çizgi/alt/üst = devre skoruna göre yenilenen maç Alt/Üst (basketbolda Toplam Sayı), en dengeli çizgi;
+       ö_* = aynı pazarların MAÇ ÖNCESİ (kapanış) oranları -> sitede parantez içinde.
+    docs/data/live.json   son 6 saatte devre arası oranı alınan maçlar (tüm çizgileriyle)
 """
 from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .models import TR_TZ, from_iso, unpack_lines, unpack_scores, utcnow, to_iso
+from .models import TR_TZ, balanced_line, from_iso, unpack_lines, unpack_scores, utcnow, to_iso
 
 log = logging.getLogger(__name__)
 SPORTS = ("football", "basketball")
@@ -34,6 +40,27 @@ def _ou25(r):
         return _r(r["ou_under"]), _r(r["ou_over"])
     v = unpack_lines(r["ou_lines"]).get(2.5) or {}
     return _r(v.get("under")), _r(v.get("over"))
+
+
+def _ht_cols(r) -> list:
+    from .query import _da
+    return [x if not isinstance(x, float) else round(x, 2) for x in _da(r)]
+
+
+def _lines_json(packed):
+    return {f"{k:g}": [v.get("under"), v.get("over")] for k, v in unpack_lines(packed).items()}
+
+
+def _live(conn) -> list:
+    rows = conn.execute(
+        "SELECT * FROM matches WHERE ht_odds_at IS NOT NULL AND ht_odds_at > ? ORDER BY kickoff_utc DESC",
+        (to_iso(utcnow() - timedelta(hours=6)),)).fetchall()
+    return [{"s": "f" if r["sport"] == "football" else "b", "t": _tr(r["kickoff_utc"]), "lg": r["league"] or "",
+             "h": r["home"], "a": r["away"], "st": r["live_state"], "at": _tr(r["ht_odds_at"])[11:],
+             "ht": None if r["ht_home"] is None else [r["ht_home"], r["ht_away"]],
+             "ft": None if r["ft_home"] is None or r["status"] != "FINISHED" else [r["ft_home"], r["ft_away"]],
+             "o": [_r(r["ms_1"]), _r(r["ms_x"]), _r(r["ms_2"])], "da": _ht_cols(r),
+             "lou": _lines_json(r["live_ou_lines"]), "pou": _lines_json(r["ou_lines"])} for r in rows]
 
 
 def _write(path: Path, obj) -> bool:
@@ -57,7 +84,7 @@ def _finished_rows(conn, sport: str, year: int) -> list:
         out.append([_tr(r["kickoff_utc"]), r["league"] or "", r["home"], r["away"],
                     _r(r["ms_1"]), _r(r["ms_x"]), _r(r["ms_2"]), r["ou_line"], _r(r["ou_under"]),
                     _r(r["ou_over"]), u25, o25, _r(r["ht_1"]), _r(r["ht_x"]), _r(r["ht_2"]),
-                    r["ht_home"], r["ht_away"], r["ft_home"], r["ft_away"]])
+                    r["ht_home"], r["ht_away"], r["ft_home"], r["ft_away"], *_ht_cols(r)])
     return out
 
 
@@ -108,6 +135,7 @@ def build_site(conn, site_dir: Path, years: list[int] | None = None) -> dict:
         "ft_home IS NOT NULL AND ms_1 IS NOT NULL ORDER BY 1 DESC", (s,))] for s in SPORTS}
     up = _upcoming(conn)
     changed += _write(data / "upcoming.json", up)
+    changed += _write(data / "live.json", _live(conn))
     last = conn.execute("SELECT MAX(updated_at) FROM matches").fetchone()[0]
     try:
         last_tr = from_iso(last).astimezone(TR_TZ).strftime("%d.%m.%Y %H:%M")

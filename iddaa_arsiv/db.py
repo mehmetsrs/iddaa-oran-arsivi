@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS matches (
     -- Tüm Alt/Üst çizgileri, İY Alt/Üst çizgileri, Maç Skoru ve İY Skoru (sıkıştırılmış metin)
     ou_lines TEXT, ht_ou_lines TEXT, score_odds TEXT, ht_score_odds TEXT,
     markets_captured_at TEXT,
+    -- Devre arasında iddaa'nın yenilediği canlı oranlar (son devre arası çekimi; 2. yarı başlayınca sabit)
+    live_state TEXT,                       -- 1Y | DA | 2Y | MS
+    live_ms_1 REAL, live_ms_x REAL, live_ms_2 REAL,
+    h2_1 REAL, h2_x REAL, h2_2 REAL,       -- 2. Yarı Sonucu
+    live_ou_lines TEXT, h2_ou_lines TEXT,  -- maç toplamı / 2. yarı Alt/Üst çizgileri (sıkıştırılmış)
+    ht_odds_at TEXT,
+    h2_pre TEXT,                           -- maç öncesi 2. Yarı Sonucu (iddaa 2_36) "1=..|x=..|2=.."
     ht_home INTEGER, ht_away INTEGER,
     ft_home INTEGER, ft_away INTEGER,
     created_at TEXT NOT NULL,
@@ -93,15 +100,19 @@ def connect(path: Path | str, create: bool = True) -> sqlite3.Connection:
     return conn
 
 
-NEW_MATCH_COLS = ("ou_lines", "ht_ou_lines", "score_odds", "ht_score_odds", "markets_captured_at")
+NEW_MATCH_COLS = {"ou_lines": "TEXT", "ht_ou_lines": "TEXT", "score_odds": "TEXT", "ht_score_odds": "TEXT",
+                  "markets_captured_at": "TEXT", "live_state": "TEXT",
+                  "live_ms_1": "REAL", "live_ms_x": "REAL", "live_ms_2": "REAL",
+                  "h2_1": "REAL", "h2_x": "REAL", "h2_2": "REAL",
+                  "live_ou_lines": "TEXT", "h2_ou_lines": "TEXT", "ht_odds_at": "TEXT", "h2_pre": "TEXT"}
 
 
 def _migrate(conn) -> None:
     """Eski sürüm veritabanlarını yeni şemaya getir."""
     have = {r[1] for r in conn.execute("PRAGMA table_info(matches)")}
-    for col in NEW_MATCH_COLS:
+    for col, typ in NEW_MATCH_COLS.items():
         if col not in have:
-            conn.execute(f"ALTER TABLE matches ADD COLUMN {col} TEXT")
+            conn.execute(f"ALTER TABLE matches ADD COLUMN {col} {typ}")
     old = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='closing_markets'").fetchone()
     if old:
         from .models import markets_to_columns

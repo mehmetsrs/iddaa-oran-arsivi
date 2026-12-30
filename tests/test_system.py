@@ -452,3 +452,80 @@ def test_site_build(conn, tmp_path):
     rows = json.loads((tmp_path / "data" / f"finished-football-{y}.json").read_text(encoding="utf-8"))
     r = rows[0]
     assert r[4:7] == [2.0, 3.2, 3.6] and r[15:19] == [1, 0, 2, 1]   # oranlar ve İY/MS skorları
+
+
+def test_live_state_codes():
+    from iddaa_arsiv.providers.iddaa import live_state
+    assert live_state("football", 2) == "1Y" and live_state("football", 4) == "DA"
+    assert live_state("football", 3) == "2Y" and live_state("football", 6) == "MS"
+    assert live_state("basketball", 16) == "1Y" and live_state("basketball", 25) == "DA"
+    assert live_state("basketball", 17) == "2Y" and live_state("basketball", None) is None
+
+
+def test_halftime_basketball_real_fixture(conn):
+    """Gerçek devre arası (ARA) yakalaması: canlı MS + toplam sayı çizgileri kaydedilir,
+    1. yarısı süren maçta oran yazılmaz ve durum 'HT' sayılmaz."""
+    import json
+    from datetime import datetime, timezone
+    from iddaa_arsiv.collector import apply_feed, RunReport
+    from iddaa_arsiv.providers.base import Feed
+    from iddaa_arsiv.providers.iddaa import parse_halftime_odds, parse_live, parse_results
+    res = json.loads((FX / "iddaa_live_results_basketball_ht.json").read_text(encoding="utf-8"))
+    ev = json.loads((FX / "iddaa_event_live_basketball_ht.json").read_text(encoding="utf-8"))["data"]
+    live = parse_live(res)
+    assert [x["live_state"] for x in live] == ["DA", "1Y"]
+    odds = parse_halftime_odds(ev, "basketball")
+    assert odds["live_ms_1"] > 1 and odds["live_ms_2"] > 1 and odds["live_ou_lines"]
+    # sonuç beslemesi: yalnızca devre arasındaki maç HT sayılır
+    assert [r["home"] for r in parse_results(res) if r["status"] == "HT"] == [live[0]["home"]]
+    for x in live:  # arşivde bu maçlar bültenden zaten var
+        conn.execute("""INSERT INTO matches (match_id, match_key, source, sport, league, kickoff_utc, home, away,
+            status, locked, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,'SCHEDULED',1,'x','x')""",
+                     (x["match_id"], "k" + x["match_id"], "iddaa", "basketball", "L",
+                      x["kickoff"].replace("+00:00", "Z"), x["home"], x["away"]))
+    live[0]["ht_odds"] = odds
+    live[1]["ht_odds"] = {"live_ms_1": 9.9}   # 1. yarıda gelen oran yazılmamalı
+    at = datetime(2026, 12, 30, 18, 5, tzinfo=timezone.utc)
+    apply_feed(conn, Feed("live", at, live, update_only=True), "iddaa", 0, 0.5, RunReport("t"))
+    a = conn.execute("SELECT * FROM matches WHERE match_id=?", (live[0]["match_id"],)).fetchone()
+    b = conn.execute("SELECT * FROM matches WHERE match_id=?", (live[1]["match_id"],)).fetchone()
+    assert a["live_state"] == "DA" and a["live_ms_1"] == odds["live_ms_1"] and a["ht_odds_at"]
+    assert b["live_state"] == "1Y" and b["live_ms_1"] is None
+    # 2. yarı başladı, pazar askıda -> son devre arası oranı korunur
+    live[0]["live_state"], live[0]["ht_odds"] = "2Y", {}
+    apply_feed(conn, Feed("live", at, live[:1], update_only=True), "iddaa", 0, 0.5, RunReport("t"))
+    a = conn.execute("SELECT * FROM matches WHERE match_id=?", (live[0]["match_id"],)).fetchone()
+    assert a["live_state"] == "2Y" and a["live_ms_1"] == odds["live_ms_1"]
+
+
+def test_prematch_second_half_result_real_fixture(conn):
+    """Maç öncesi '2. Yarı Sonucu' (iddaa 2_36) gerçek detaydan okunur ve h2_pre'ye yazılır."""
+    import json
+    from datetime import datetime, timezone
+    from iddaa_arsiv.models import unpack_scores
+    from iddaa_arsiv.providers.iddaa import parse_bulletin
+    js = json.loads((FX / "iddaa_event_detail_football_2y.json").read_text(encoding="utf-8"))
+    ev = js["data"]
+    want = {"1": None, "x": None, "2": None}
+    for m in ev["m"]:
+        if m["st"] == 36:
+            want = {{"1": "1", "0": "x", "2": "2"}[o["n"]]: o["odd"] for o in m["o"]}
+    at = datetime.fromtimestamp(ev["d"] - 3600, tz=timezone.utc)
+    recs = parse_bulletin({"isSuccess": True, "data": {"events": [ev]}}, {}, at)
+    _apply(conn, recs, at)
+    row = conn.execute("SELECT h2_pre FROM matches").fetchone()
+    assert unpack_scores(row["h2_pre"]) == want and all(want.values())
+
+
+def test_halftime_football_real_fixture():
+    """Gerçek futbol devre arası (Benfica B - Sporting B, İY 0-1, 30.12.2026): değerler iddaa
+    ekranıyla karşılaştırıldı (MS 3.79/2.67/1.61, 2. Yarı 1.62/2.57/3.93, 2.5 Alt 1.64 Üst 1.54)."""
+    import json
+    from iddaa_arsiv.models import unpack_lines
+    from iddaa_arsiv.providers.iddaa import parse_halftime_odds
+    ev = json.loads((FX / "iddaa_event_live_football_ht.json").read_text(encoding="utf-8"))["data"]
+    o = parse_halftime_odds(ev, "football")
+    assert {"live_ms_1", "live_ms_x", "live_ms_2", "h2_1", "h2_x", "h2_2", "live_ou_lines"} <= set(o)
+    assert all(v > 1.0 for k, v in o.items() if k != "live_ou_lines")
+    lines = unpack_lines(o["live_ou_lines"])
+    assert lines and all((v.get("under") or 2) > 1.0 for v in lines.values())

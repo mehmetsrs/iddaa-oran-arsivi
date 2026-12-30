@@ -28,7 +28,7 @@ table.ot{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .ctl select{padding:8px}.sumrow td{background:#fff;text-align:left!important;padding:10px!important}
 .pill{display:inline-block;background:#f1f5f9;border-radius:14px;padding:3px 9px;margin:2px 3px 2px 0}
-.pill b{color:#14532d}
+.pill b{color:#14532d}.ot th.da{background:#7c2d12}.ot .pre{color:#64748b;font-size:11px}
 """
 
 
@@ -60,9 +60,21 @@ def render_table(conn, settings, q: dict) -> str:
     basket = sport == "basketball"
     tol = _f(q.get("tol")) or 0.05
     v = {k: _f(q.get(k)) for k in ("ms_1", "ms_x", "ms_2", "alt", "ust", "cizgi", "ht_1", "ht_x", "ht_2")}
+    # Devre arası canlı oranlar (kutu adı -> sütun)
+    DA = ([("da1", "D.A. 1", "live_ms_1"), ("da2", "D.A. 2", "live_ms_2"), ("dl", "D.A. Çizgi", None),
+           ("du", "D.A. Alt", None), ("do", "D.A. Üst", None)] if basket else
+          [("da1", "D.A. MS 1", "live_ms_1"), ("dax", "D.A. X", "live_ms_x"), ("da2", "D.A. MS 2", "live_ms_2"),
+           ("h1", "2Y 1", "h2_1"), ("hx", "2Y X", "h2_x"), ("h2", "2Y 2", "h2_2"),
+           ("dl", "D.A. Çizgi", None), ("du", "D.A. Alt", None), ("do", "D.A. Üst", None)])
+    PRE_IDX = {"da1": 9, "dax": 10, "da2": 11, "h1": 12, "hx": 13, "h2": 14, "du": 15, "do": 16}
+    DA_IDX = ({"da1": 0, "da2": 2, "dl": 6, "du": 7, "do": 8} if basket else
+              {"da1": 0, "dax": 1, "da2": 2, "h1": 3, "hx": 4, "h2": 5, "dl": 6, "du": 7, "do": 8})
+    dv = {k: _f(q.get(k)) for k, _, _ in DA}
+    da_grp = {"da1", "h1", "dl"}
     iy, ms, takim = (q.get("iy") or "").strip(), (q.get("ms") or "").strip(), (q.get("takim") or "").strip()
     pick = q.get("pick")
-    has_filter = any(x is not None for x in v.values()) or iy or ms or takim
+    has_filter = any(x is not None for x in v.values()) or any(x is not None for x in dv.values()) \
+        or iy or ms or takim
 
     # ---------- başlık + arama satırı ----------
     odds_cols = (["ms_1", "ms_2", "cizgi", "alt", "ust"] if basket else ["ms_1", "ms_x", "ms_2", "alt", "ust"])
@@ -75,7 +87,9 @@ def render_table(conn, settings, q: dict) -> str:
 
     head = ("<tr><th class=l>Tarih</th><th class=l>Maç</th>"
             + "".join(th(h, k) for h, k in zip(head_odds, odds_cols))
-            + th("İY", "iy") + th("İY 1", "ht_1") + th("İY X") + th("İY 2") + th("MS") + "</tr>")
+            + th("İY", "iy") + th("İY 1", "ht_1") + th("İY X") + th("İY 2")
+            + "".join(f"<th class='{'grp ' if k in da_grp else ''}da'>{lbl}</th>" for k, lbl, _ in DA)
+            + th("MS") + "</tr>")
 
     def inp(name, ph="", cls=""):
         val = q.get(name) or ""
@@ -91,8 +105,9 @@ def render_table(conn, settings, q: dict) -> str:
             f"<td class=l>{inp('takim', 'takım / lig', 'l')}</td>"
             + "".join(ftd(inp(k), k) for k in odds_cols)
             + ftd(inp("iy", "1-0"), "iy") + ftd(inp("ht_1"), "ht_1") + ftd(inp("ht_x")) + ftd(inp("ht_2"))
+            + "".join(f"<td{' class=grp' if k in da_grp else ''}>{inp(k)}</td>" for k, _, _ in DA)
             + ftd(inp("ms", "2-1")) + "</tr>")
-    ncols = 12
+    ncols = 12 + len(DA)
 
     tol_opts = "".join(f"<option value={t}{' selected' if abs(t - tol) < 1e-9 else ''}>±{t:.2f}</option>"
                        for t in TOLS)
@@ -139,6 +154,7 @@ def render_table(conn, settings, q: dict) -> str:
     if has_filter:
         p = QueryParams(sport=sport, ms_1=v["ms_1"], ms_x=v["ms_x"], ms_2=v["ms_2"], tol=tol,
                         ht_1=v["ht_1"], ht_x=v["ht_x"], ht_2=v["ht_2"], ht_tol=tol,
+                        halftime={col: dv[k] for k, _, col in DA if col and dv[k] is not None},
                         ou_under=v["alt"], ou_over=v["ust"], ou_tol=tol,
                         ou_line=(2.5 if (v["alt"] or v["ust"]) and not basket else v["cizgi"]),
                         ht_score=iy or None, ft_score=ms or None, team=takim or None, limit_matches=400)
@@ -161,7 +177,8 @@ def render_table(conn, settings, q: dict) -> str:
                 f"<td class='l mt'>{escape(m['home'])} – {escape(m['away'])}"
                 f"<div class=tm>{escape(m['league'] or '')} · <a href='/sorgu?{urlencode({'mac': m['match_id']})}' "
                 f"onclick='event.stopPropagation()'>tüm oranlar</a></div></td>"
-                + "".join(a) + "<td class=grp>–</td>" + "".join(b) + "<td>–</td></tr>")
+                + "".join(a) + "<td class=grp>–</td>" + "".join(b)
+                + "".join(f"<td{' class=grp' if k in da_grp else ''}>–</td>" for k, _, _ in DA) + "<td>–</td></tr>")
 
     fin = res["matches"] if res else []
     title = "Arşivde bu oranlara benzeyen bitmiş maçlar" if has_filter else "Son biten maçlar"
@@ -187,11 +204,34 @@ def render_table(conn, settings, q: dict) -> str:
         if r_ht in idx:
             k = idx[r_ht]
             b[k] = b[k].replace("<td class=grp>", "<td class='win grp'>").replace("<td>", "<td class=win>")
+        # devre arası oranları: çizgi/alt/üst kutuları burada süzülür (sıkıştırılmış alandan)
+        da = m["da"]
+        if not all(dv[k] is None or (da[DA_IDX[k]] is not None and
+                                     (abs(da[DA_IDX[k]] - dv[k]) <= tol + 1e-9 if k != "dl" else da[6] == dv[k]))
+                   for k in ("dl", "du", "do") if k in dv):
+            continue
+        h2 = None if m["ht_h"] is None else _res(m["ft_h"] - m["ht_h"], m["ft_a"] - m["ht_a"])
+        t2 = tot  # D.A. Alt/Üst iddaa'da maç toplamıdır (devre skoruna göre yenilenmiş çizgi)
+        wins = {"da1": r_ft == "1", "dax": r_ft == "X", "da2": r_ft == "2",
+                "h1": h2 == "1", "hx": h2 == "X", "h2": h2 == "2",
+                "du": t2 is not None and da[6] is not None and t2 < da[6],
+                "do": t2 is not None and da[6] is not None and t2 > da[6]}
+        def dcell(k):
+            if k == "dl":
+                if da[6] is None:
+                    return ""
+                need = None if basket or m["ht_h"] is None else da[6] - m["ht_h"] - m["ht_a"]
+                return f"{da[6]:g}" + (f"<div class=tm>2Y {need:g}</div>" if need and need > 0 else "")
+            v, pv = da[DA_IDX[k]], da[PRE_IDX[k]]
+            return _n(v) + (f" <span class=pre>({_n(pv)})</span>" if pv is not None else "")
+        dcells = "".join(
+            f"<td class='{' '.join(x for x in ('grp' if k in da_grp else '', 'win' if wins.get(k) else '') if x)}'>"
+            f"{dcell(k)}</td>" for k, _, _ in DA)
         rows.append(
             f"<tr><td class=l>{escape(m['date'][:5])} {escape(m['date'][-5:])}<div class=tm>{escape(m['date'][6:10])}"
             f"</div></td><td class='l mt'>{escape(m['home'])} – {escape(m['away'])}"
             f"<div class=tm>{escape(m['league'] or '')}</div></td>" + "".join(a)
-            + f"<td class='grp sc'>{escape(m['ht'] or '–')}</td>" + "".join(b)
+            + f"<td class='grp sc'>{escape(m['ht'] or '–')}</td>" + "".join(b) + dcells
             + f"<td class=sc>{escape(m['ft'])}</td></tr>")
 
     tabs = (f"<div class=tabs><a href='/?sport=football'{' class=on' if not basket else ''}>⚽ Futbol</a>"

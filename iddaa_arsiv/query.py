@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
-from .models import TR_TZ, from_iso, unpack_lines, unpack_scores
+from .models import TR_TZ, balanced_line, from_iso, unpack_lines, unpack_scores
 
 
 @dataclass
@@ -27,6 +27,8 @@ class QueryParams:
     ht_score: str | None = None   # "1-0" gibi: yalnızca bu devre skoruyla bitenler
     ft_score: str | None = None   # "2-1" gibi: yalnızca bu maç sonu skoruyla bitenler
     team: str | None = None       # takım adı içerir
+    # Devre arası canlı oranlar: {"live_ms_1": 1.9, "h2_x": 2.2, ...} (tolerans = tol)
+    halftime: dict = field(default_factory=dict)
     limit_matches: int = 100
 
 
@@ -82,6 +84,26 @@ def _fixed_lines(rows, lines, h_col, a_col) -> list[dict]:
     return out if n else []
 
 
+def _da(r) -> list:
+    """Devre arası oranları + parantez için maç öncesi karşılıkları (17 değer):
+    [DA MS1, MSX, MS2, DA 2Y1, 2YX, 2Y2, DA çizgi, alt, üst,
+     önce MS1, MSX, MS2, önce 2Y1, 2YX, 2Y2, önce alt, üst (aynı çizgi)]"""
+    keys = r.keys()
+    if "live_ms_1" not in keys:
+        return [None] * 17
+    line, u, o = balanced_line(r["live_ou_lines"])
+    pre_h2 = unpack_scores(r["h2_pre"]) if "h2_pre" in keys else {}
+    pu = po = None
+    if line is not None:
+        if r["ou_line"] == line:
+            pu, po = r["ou_under"], r["ou_over"]
+        else:
+            v = unpack_lines(r["ou_lines"]).get(line) or {}
+            pu, po = v.get("under"), v.get("over")
+    return [r["live_ms_1"], r["live_ms_x"], r["live_ms_2"], r["h2_1"], r["h2_x"], r["h2_2"], line, u, o,
+            r["ms_1"], r["ms_x"], r["ms_2"], pre_h2.get("1"), pre_h2.get("x"), pre_h2.get("2"), pu, po]
+
+
 def _ou25(r) -> list:
     """Futbolda 2.5 Alt/Üst oranları: ana çizgi 2.5 ise oradan, değilse tüm çizgiler listesinden."""
     if r["ou_line"] == 2.5:
@@ -112,6 +134,9 @@ def similar(conn, p: QueryParams, min_warn: int = 50, min_critical: int = 20) ->
     rng("ms_1", p.ms_1, p.tol)
     rng("ms_x", p.ms_x, p.tol)
     rng("ms_2", p.ms_2, p.tol)
+    for col, val in (p.halftime or {}).items():
+        if col in ("live_ms_1", "live_ms_x", "live_ms_2", "h2_1", "h2_x", "h2_2"):
+            rng(col, val, p.tol)
     rng("ht_1", p.ht_1, p.ht_tol)
     rng("ht_x", p.ht_x, p.ht_tol)
     rng("ht_2", p.ht_2, p.ht_tol)
@@ -171,6 +196,7 @@ def similar(conn, p: QueryParams, min_warn: int = 50, min_critical: int = 20) ->
             "match_id": r["match_id"],
             "ou25": _ou25(r) if p.sport == "football" else None,
             "htodds": [r["ht_1"], r["ht_x"], r["ht_2"]],
+            "da": _da(r),
             "ht_h": r["ht_home"], "ht_a": r["ht_away"], "ft_h": r["ft_home"], "ft_a": r["ft_away"],
             "date": from_iso(r["kickoff_utc"]).astimezone(TR_TZ).strftime("%d.%m.%Y %H:%M"),
             "league": r["league"], "home": r["home"], "away": r["away"],

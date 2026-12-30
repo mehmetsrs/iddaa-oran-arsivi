@@ -59,6 +59,25 @@ yenilenir. Aynı yan yana tablo ve arama satırı; bir bülten maçına dokununc
 tüm Alt/Üst çizgileri ile skor oranları açılır. Telefonda tarayıcı menüsünden "Ana ekrana ekle" ile
 uygulama gibi kullanılabilir. Arşiv seçimi "son 2 yıl" (hızlı) veya "tüm yıllar".
 
+## Devre arası oranları (2. yarı)
+
+İlk yarı bitince iddaa canlı oranları devre skoruna göre yeniler. Sistem maçları canlı sonuç
+servisinden izler (iddaa'nın kendi durum kodları: futbolda 4/49 = "D.A", basketbolda 25/49 = "ARA") ve
+**devre arası boyunca her turda (90 sn)** o maçın canlı oranlarını çeker; 2. yarı başlayınca son devre
+arası değerinde kalır. Pazar adları iddaa'nın resmi listesinden (`sportsbook/get_market_config`):
+
+* Futbol: **D.A. Maç Sonucu 1/X/2** (4_4), **2. Yarı Sonucu 1/X/2** (4_321) ve devre skoruna göre
+  yenilenen **Alt/Üst** çizgileri (4_14). iddaa'da ayrı bir "2. Yarı Alt/Üst" pazarı yoktur; 2. yarıda
+  gereken gol = çizgi − devre golleri (tabloda "2Y" olarak yazılır, ör. İY 1-0'da 2.5 → 2Y 1.5).
+* Basketbol: D.A. Maç Sonucu 1/2 ve canlı Toplam Sayı Alt/Üst (iddaa basketbolda 2. yarı sonucu açmaz).
+* **Parantez içi = aynı pazarın maç öncesi (kapanış) oranı**: Maç Sonucu, 2. Yarı Sonucu (iddaa 2_36)
+  ve aynı Alt/Üst çizgisi.
+
+Tabloda kahverengi başlıklı sütunlar bunlardır; arama satırına yazılarak süzülebilir. Bitmiş maçlarda
+gerçekleşen sonuç yeşil yanar. Telefon sitesinin en üstünde son 6 saatte devre arasına giren maçlar
+ayrıca listelenir; devre arasında site 3 dk'da bir güncellenir. 30.12.2026 Benfica B – Sporting B
+devre arasında iddaa ekranıyla birebir karşılaştırıldı. Bu özellikten önceki maçlarda sütunlar boştur.
+
 ## Sürekli takip (ne kadar yakın çekiliyor?)
 
 `python -m iddaa_arsiv watch` maça yaklaştıkça sıklaşan bir döngüdür: 20 dk içinde başlayacak maç

@@ -149,8 +149,51 @@ def sweep_locks(conn, now: datetime, lock_minutes: int) -> int:
     return cur.rowcount
 
 
+HT_ODDS_COLS = ("live_ms_1", "live_ms_x", "live_ms_2", "h2_1", "h2_x", "h2_2", "live_ou_lines")
+
+
+def apply_live(conn, raw: dict, fetched_at: datetime) -> bool:
+    """Canlı durum + devre arası oranları. Oranlar yalnızca devre arasında (DA) yazılır; her
+    turda yenilenir, 2. yarı başlayınca son devre arası değerinde kalır."""
+    try:
+        rec = parse_record({k: v for k, v in raw.items() if k not in ("live_state", "ht_odds", "book_id")}
+                           | {"status": "SCHEDULED"})
+    except SchemaError:
+        return False
+    row = _find(conn, rec)
+    if row is None:
+        return False
+    sets = {"live_state": raw.get("live_state")}
+    odds = raw.get("ht_odds") or {}
+    if raw.get("live_state") == "DA" and odds:
+        # 3'lü gruplar bütün olarak yenilenir; devre biterken askıya alınan (gelmeyen) pazar
+        # son geçerli değerinde kalır.
+        for grp in (("live_ms_1", "live_ms_x", "live_ms_2"), ("h2_1", "h2_x", "h2_2"),
+                    ("live_ou_lines",)):
+            if any(odds.get(c) is not None for c in grp):
+                for c in grp:
+                    sets[c] = odds.get(c)
+        if len(sets) > 1:
+            sets["ht_odds_at"] = to_iso(fetched_at)
+    conn.execute(f"UPDATE matches SET {', '.join(k + '=?' for k in sets)} WHERE match_id=?",
+                 (*sets.values(), row["match_id"]))
+    return True
+
+
 def apply_feed(conn, feed: Feed, source: str, lock_minutes: int, max_invalid_ratio: float,
                report: RunReport) -> None:
+    if feed.kind == "live":
+        conn.execute("SAVEPOINT feed")
+        try:
+            report.fetched += len(feed.records)
+            report.upserted += sum(apply_live(conn, r, feed.fetched_at) for r in feed.records)
+            conn.execute("RELEASE feed")
+        except Exception as exc:
+            conn.execute("ROLLBACK TO feed")
+            conn.execute("RELEASE feed")
+            report.errors.append(f"{feed.label}: yazma hatası: {exc!r}")
+            log.exception("canlı besleme yazılamadı")
+        return
     parsed, invalid, reasons = [], 0, []
     for raw in feed.records:
         try:

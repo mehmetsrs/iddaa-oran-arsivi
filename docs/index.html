@@ -36,7 +36,7 @@ tr.det td{background:#fffbeb;text-align:left;padding:8px}
 .sum{background:#fff;border-radius:12px;padding:10px;margin-bottom:8px;font-size:14px;line-height:1.7;box-shadow:0 1px 2px #0001}
 .warn{color:#92400e;font-weight:600}.crit{color:#991b1b;font-weight:600}
 .more{display:block;width:100%;padding:12px;margin:8px 0;border:0;border-radius:10px;background:#15803d;color:#fff;font-size:15px}
-.foot{font-size:12px;color:#64748b;margin:10px 2px}
+th.da{background:#7c2d12}.pre{color:#64748b;font-size:11px;font-weight:400}.foot{font-size:12px;color:#64748b;margin:10px 2px}
 td .vw{position:sticky;left:6px;max-width:calc(100vw - 40px);white-space:normal}
 #load{padding:20px;text-align:center;color:#64748b}
 </style>
@@ -50,7 +50,7 @@ td .vw{position:sticky;left:6px;max-width:calc(100vw - 40px);white-space:normal}
     <label>Arşiv <select id="yrs" onchange="loadYears().then(run)"><option value="2">son 2 yıl</option><option value="all">tüm yıllar</option></select></label>
     <button class="g" onclick="clearF()">Temizle</button>
   </div>
-  <p class="hint">Başlığın altındaki kutulara oran yazın (boş = filtre yok). Bülten maçına dokununca oranları kutulara gelir ve tüm oranları açılır. Tablo sağa kaydırılır.</p>
+  <p class="hint">Başlığın altındaki kutulara oran yazın (boş = filtre yok). Bülten maçına dokununca oranları kutulara gelir ve tüm oranları açılır. Kahverengi sütunlar devre arasında iddaa'nın yenilediği oranlardır (D.A. = devre arası, 2Y = 2. yarı); parantez içi maç öncesi oranıdır. Tablo sağa kaydırılır.</p>
   <div id="sum" class="sum" style="display:none"></div>
   <div class="wrap"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
   <div id="load">Veri yükleniyor…</div>
@@ -59,7 +59,11 @@ td .vw{position:sticky;left:6px;max-width:calc(100vw - 40px);white-space:normal}
 <script>
 "use strict";
 // Bitmiş maç satırı indeksleri (iddaa_arsiv/site.py ile aynı)
-const D=0,LG=1,H=2,A=3,M1=4,MX=5,M2=6,OUL=7,OUU=8,OUO=9,U25=10,O25=11,I1=12,IX=13,I2=14,IH=15,IA=16,FH=17,FA=18;
+const D=0,LG=1,H=2,A=3,M1=4,MX=5,M2=6,OUL=7,OUU=8,OUO=9,U25=10,O25=11,I1=12,IX=13,I2=14,IH=15,IA=16,FH=17,FA=18,
+      DA1=19,DAX=20,DA2=21,H21=22,H2X=23,H22=24,DL=25,DU=26,DO=27,
+      PM1=28,PMX=29,PM2=30,P21=31,P2X=32,P22=33,PU=34,PO=35;   // P* = maç öncesi karşılık (parantez)
+const PRE={da1:PM1,dax:PMX,da2:PM2,h1:P21,hx:P2X,h2:P22,du:PU,do:PO};
+let LIVE=[];
 let META=null, UP=[], FIN={f:[],b:[]}, LOADED={f:new Set(),b:new Set()};
 let sport='f', pick=null, shown=200;
 const $=id=>document.getElementById(id);
@@ -77,12 +81,24 @@ function cols(){return sport==='b'
   :[['MS 1','m1'],['X','mx'],['MS 2','m2'],['2.5 Alt','alt','grp'],['2.5 Üst','ust']]}
 function F(){const o={};document.querySelectorAll('tr.f input').forEach(i=>o[i.name]=i.value);return o}
 
+// Devre arasında iddaa'nın yenilediği canlı oranlar; parantez içinde aynı pazarın maç öncesi oranı.
+// Futbol: MS + 2. Yarı Sonucu + devre skoruna göre yenilenen maç Alt/Üst (iddaa'da ayrı "2. Yarı
+// Alt/Üst" pazarı yok; 2. yarıda gereken gol = çizgi - devre golleri). Basketbol: MS + Toplam Sayı.
+function dcols(){return sport==='b'
+  ?[['D.A. 1','da1','grp'],['D.A. 2','da2'],['D.A. Çizgi','dl','grp'],['D.A. Alt','du'],['D.A. Üst','do']]
+  :[['D.A. MS 1','da1','grp'],['D.A. X','dax'],['D.A. MS 2','da2'],['2Y 1','h1','grp'],['2Y X','hx'],['2Y 2','h2'],['D.A. Çizgi','dl','grp'],['D.A. Alt','du'],['D.A. Üst','do']]}
+const pre=v=>v==null?'':` <span class="pre">(${n2(v)})</span>`;
+function dacell(k,r,o){ // devre arası değeri + (maç öncesi)
+  if(k==='dl'){if(o.dl==null)return '';
+    if(sport==='f'&&r[IH]!=null){const need=o.dl-r[IH]-r[IA];return `${o.dl}<div class="tm">2Y ${need>0?need:'-'}</div>`}return String(o.dl)}
+  return n2(o[k])+pre(r[PRE[k]]);}
+const dhead=()=>dcols().map(x=>`<th class="${x[2]||''} da">${x[0]}</th>`).join('');
 function drawHead(keep){
   const old=keep?F():{};
   const c=cols();
   const inp=(nm,ph='',cl='')=>`<input name="${nm}" value="${esc(old[nm]||'')}" placeholder="${ph}" inputmode="${['takim','iy','ms'].includes(nm)?'text':'decimal'}" ${cl?`class="${cl}"`:''}>`;
-  $('head').innerHTML=`<tr><th class="l st">Maç</th>${c.map(x=>`<th class="${x[2]||''}">${x[0]}</th>`).join('')}<th class="grp">İY</th><th class="grp">İY 1</th><th>İY X</th><th>İY 2</th><th class="grp">MS</th></tr>`+
-   `<tr class="f"><td class="l st">${inp('takim','takım / lig','l')}</td>${c.map(x=>`<td class="${x[2]||''}">${inp(x[1])}</td>`).join('')}<td class="grp">${inp('iy','1-0')}</td><td class="grp">${inp('i1')}</td><td>${inp('ix')}</td><td>${inp('i2')}</td><td class="grp">${inp('ms','2-1')}</td></tr>`;
+  $('head').innerHTML=`<tr><th class="l st">Maç</th>${c.map(x=>`<th class="${x[2]||''}">${x[0]}</th>`).join('')}<th class="grp">İY</th><th class="grp">İY 1</th><th>İY X</th><th>İY 2</th>${dhead()}<th class="grp">MS</th></tr>`+
+   `<tr class="f"><td class="l st">${inp('takim','takım / lig','l')}</td>${c.map(x=>`<td class="${x[2]||''}">${inp(x[1])}</td>`).join('')}<td class="grp">${inp('iy','1-0')}</td><td class="grp">${inp('i1')}</td><td>${inp('ix')}</td><td>${inp('i2')}</td>${dcols().map(x=>`<td class="${x[2]||''}">${inp(x[1])}</td>`).join('')}<td class="grp">${inp('ms','2-1')}</td></tr>`;
   document.querySelectorAll('tr.f input').forEach(i=>{i.addEventListener('input',deb);i.addEventListener('keydown',e=>{if(e.key==='Enter'){i.blur();run()}})});
 }
 let tm=null;function deb(){clearTimeout(tm);tm=setTimeout(()=>{shown=200;run()},450)}
@@ -105,21 +121,23 @@ async function loadYears(){
 function upOdds(m){const o=m.o; // [m1,mx,m2,oul,ouu,ouo,u25,o25,i1,ix,i2]
   return sport==='b'?{m1:o[0],mx:o[1],m2:o[2],cz:o[3],alt:o[4],ust:o[5],i1:o[8],ix:o[9],i2:o[10]}
                     :{m1:o[0],mx:o[1],m2:o[2],alt:o[6],ust:o[7],i1:o[8],ix:o[9],i2:o[10]}}
-function finOdds(r){return sport==='b'?{m1:r[M1],mx:r[MX],m2:r[M2],cz:r[OUL],alt:r[OUU],ust:r[OUO],i1:r[I1],ix:r[IX],i2:r[I2]}
-                                    :{m1:r[M1],mx:r[MX],m2:r[M2],alt:r[U25],ust:r[O25],i1:r[I1],ix:r[IX],i2:r[I2]}}
+function finOdds(r){const d={da1:r[DA1],dax:r[DAX],da2:r[DA2],h1:r[H21],hx:r[H2X],h2:r[H22],dl:r[DL],du:r[DU],do:r[DO]};
+  return Object.assign(sport==='b'?{m1:r[M1],mx:r[MX],m2:r[M2],cz:r[OUL],alt:r[OUU],ust:r[OUO],i1:r[I1],ix:r[IX],i2:r[I2]}
+                                  :{m1:r[M1],mx:r[MX],m2:r[M2],alt:r[U25],ust:r[O25],i1:r[I1],ix:r[IX],i2:r[I2]},d)}
 
 function matcher(f,tol){
-  const t={};for(const k of ['m1','mx','m2','alt','ust','i1','ix','i2'])t[k]=num(f[k]);
-  const cz=num(f.cz), tk=(f.takim||'').trim().toLocaleLowerCase('tr');
-  const any=Object.values(t).some(v=>v!=null)||cz!=null||tk||score(f.iy)||score(f.ms);
-  const ok=(o,txt)=>Object.keys(t).every(k=>near(o[k],t[k],tol))&&(cz==null||o.cz===cz)&&(!tk||txt.toLocaleLowerCase('tr').includes(tk));
+  const t={};for(const k of ['m1','mx','m2','alt','ust','i1','ix','i2','da1','dax','da2','h1','hx','h2','du','do'])t[k]=num(f[k]);
+  const cz=num(f.cz), dl=num(f.dl), tk=(f.takim||'').trim().toLocaleLowerCase('tr');
+  const any=Object.values(t).some(v=>v!=null)||cz!=null||dl!=null||tk||score(f.iy)||score(f.ms);
+  const ok=(o,txt)=>Object.keys(t).every(k=>near(o[k],t[k],tol))&&(cz==null||o.cz===cz)&&(dl==null||o.dl===dl)&&(!tk||txt.toLocaleLowerCase('tr').includes(tk));
   return {any,ok};
 }
 
 function run(){
   const f=F(), tol=parseFloat($('tol').value), mt=matcher(f,tol);
   const iy=score(f.iy), ms=score(f.ms);
-  const c=cols(), rows=[], NC=c.length+6;
+  const c=cols(), dc=dcols(), rows=[], NC=c.length+6+dc.length;
+  liveRows(rows,NC);
   // ---- bülten ----
   const nowTR=new Date(Date.now()+3*3600e3).toISOString().slice(0,16).replace('T',' ');
   let ups=UP.filter(m=>m.s===sport&&m.t>nowTR);
@@ -129,7 +147,7 @@ function run(){
     ups.forEach((m,i)=>{const o=upOdds(m);
       rows.push(`<tr class="up${m===pick?' pick':''}" data-i="${UP.indexOf(m)}"><td class="l mt st">${esc(m.h)} – ${esc(m.a)}<div class="tm">${esc(m.t.slice(8,10)+'.'+m.t.slice(5,7)+' '+m.t.slice(11))} · ${esc(m.lg)}</div></td>`+
         c.map(x=>`<td class="${x[2]||''}">${x[1]==='cz'?(o.cz??''):n2(o[x[1]])}</td>`).join('')+
-        `<td class="grp">–</td><td class="grp">${n2(o.i1)}</td><td>${n2(o.ix)}</td><td>${n2(o.i2)}</td><td class="grp">–</td></tr>`);
+        `<td class="grp">–</td><td class="grp">${n2(o.i1)}</td><td>${n2(o.ix)}</td><td>${n2(o.i2)}</td>${dc.map(x=>`<td class="${x[2]||''}">–</td>`).join('')}<td class="grp">–</td></tr>`);
       if(m===pick)rows.push(`<tr class="det"><td colspan="${NC}"><div class="vw">${detail(m)}</div></td></tr>`);
     });
   }
@@ -143,10 +161,15 @@ function run(){
     const w={}; if(rf==='1')w.m1=1; if(rf==='2')w.m2=1; if(rf==='X')w.mx=1;
     if(line!=null&&tot!==line)w[tot>line?'ust':'alt']=1;
     const wh={}; if(rh==='1')wh.i1=1; if(rh==='X')wh.ix=1; if(rh==='2')wh.i2=1;
+    // devre arası oranlarında kazananı yak: MS sonucu, 2. yarı sonucu, 2. yarı (basketbolda maç) toplamı
+    if(rf==='1')wh.da1=1; if(rf==='X')wh.dax=1; if(rf==='2')wh.da2=1;
+    if(r[IH]!=null){const r2=res(r[FH]-r[IH],r[FA]-r[IA]); if(r2==='1')wh.h1=1; if(r2==='X')wh.hx=1; if(r2==='2')wh.h2=1;}
+    if(r[DL]!=null&&tot!==r[DL])wh[tot>r[DL]?'do':'du']=1;  // D.A. Alt/Üst maç toplamına göre
     const cell=(k,v,g,ww)=>`<td class="${[g||'',ww[k]?'win':''].join(' ').trim()}">${v}</td>`;
     rows.push(`<tr><td class="l mt st">${esc(r[H])} – ${esc(r[A])}<div class="tm">${esc(r[D].slice(8,10)+'.'+r[D].slice(5,7)+'.'+r[D].slice(0,4)+' '+r[D].slice(11))} · ${esc(r[LG])}</div></td>`+
       c.map(x=>cell(x[1],x[1]==='cz'?(o.cz??''):n2(o[x[1]]),x[2],w)).join('')+
       `<td class="grp sc">${r[IH]==null?'–':r[IH]+'-'+r[IA]}</td>`+cell('i1',n2(o.i1),'grp',wh)+cell('ix',n2(o.ix),'',wh)+cell('i2',n2(o.i2),'',wh)+
+      dc.map(x=>cell(x[1],dacell(x[1],r,o),x[2],wh)).join('')+
       `<td class="grp sc">${r[FH]}-${r[FA]}</td></tr>`);
   }
   $('body').innerHTML=rows.join('');
@@ -154,6 +177,22 @@ function run(){
   document.querySelectorAll('tr.up').forEach(tr=>tr.onclick=()=>choose(UP[+tr.dataset.i]));
   summary(mt.any?fin:null);
   location.replace('#'+new URLSearchParams(Object.assign({s:sport,tol:$('tol').value},Object.fromEntries(Object.entries(f).filter(([k,v])=>v)))).toString());
+}
+
+// Son 6 saatte devre arası oranı alınan maçlar (en üstte)
+function liveRows(rows,NC){
+  const L=LIVE.filter(m=>m.s===sport); if(!L.length)return;
+  const P=(k,v,p)=>v==null?'':`<span class="pill">${esc(k)} <b>${n2(v)}</b>${p==null?'':` <span class="pre">(${n2(p)})</span>`}</span>`;
+  rows.push(`<tr class="sec"><td class="st" colspan="${NC}">⏱ Devre arası oranları — iddaa'nın devre arasında yenilediği oranlar, parantez içinde maç öncesi oranı (${L.length})</td></tr>`);
+  for(const m of L){const d=m.da, hg=m.ht?m.ht[0]+m.ht[1]:null;
+    const st={DA:'DEVRE ARASI',"2Y":'2. yarı oynanıyor',MS:'bitti','1Y':'1. yarı'}[m.st]||'';
+    const ks=Object.keys(m.lou||{}).sort((a,b)=>a-b);
+    const lines=ks.length?(sport==='f'?'Alt/Üst (devre skoruna göre): ':'Toplam Sayı Alt/Üst: ')+ks.map(k=>{const p=(m.pou||{})[k]||[];
+      return `<span class="pill">${k}${sport==='f'&&hg!=null?` <span class="tm">(2Y ${(k-hg)>0?k-hg:'-'})</span>`:''} Alt <b>${n2(m.lou[k][0])}</b>${p[0]!=null?` <span class="pre">(${n2(p[0])})</span>`:''} / Üst <b>${n2(m.lou[k][1])}</b>${p[1]!=null?` <span class="pre">(${n2(p[1])})</span>`:''}</span>`}).join(''):'';
+    const body=[`<b>${esc(m.h)} – ${esc(m.a)}</b> <span class="tm">${esc(m.lg)} · ${esc(m.t.slice(11))} · İY <b>${m.ht?m.ht.join('-'):'?'}</b>${m.ft?` · MS <b>${m.ft.join('-')}</b>`:''} · <b>${st}</b> · oranlar ${esc(m.at)}'de alındı</span>`,
+      (sport==='f'?'Maç Sonucu: '+P('1',d[0],d[9])+P('X',d[1],d[10])+P('2',d[2],d[11])+(d[3]==null&&d[4]==null&&d[5]==null?'':' &nbsp; 2. Yarı Sonucu: '+P('1',d[3],d[12])+P('X',d[4],d[13])+P('2',d[5],d[14]))
+                  :'Maç Sonucu: '+P('1',d[0],d[9])+P('2',d[2],d[11])), lines].filter(Boolean).join('<br>');
+    rows.push(`<tr class="det"><td colspan="${NC}"><div class="vw">${body}</div></td></tr>`);}
 }
 
 function choose(m){
@@ -197,6 +236,9 @@ function summary(rows){
   if(sport==='f'){out.push('En sık MS skoru: '+top(rows.map(r=>r[FH]+'-'+r[FA])));
     if(hr.length)out.push('En sık İY skoru: '+top(hr.map(r=>r[IH]+'-'+r[IA])));}
   if(hr.length)out.push('İY/MS: '+top(hr.map(r=>res(r[IH],r[IA])+'/'+res(r[FH],r[FA]))));
+  if(sport==='f'&&hr.length){const h2=cnt(hr.map(r=>res(r[FH]-r[IH],r[FA]-r[IA])));
+    out.push(`2. yarı sonucu: `+P('1',pct(h2['1']||0,hr.length))+P('X',pct(h2['X']||0,hr.length))+P('2',pct(h2['2']||0,hr.length))+' &nbsp; '+
+      [0.5,1.5,2.5].map(l=>P('2Y '+l+' Üst',pct(hr.filter(r=>(r[FH]-r[IH])+(r[FA]-r[IA])>l).length,hr.length))).join(''));}
   if(n<20)out.push(`<span class="crit">⚠ ÇOK AZ ÖRNEK (${n}): yüzdeler güvenilir değil.</span>`);
   else if(n<50)out.push(`<span class="warn">⚠ Az örnek (${n}): yüzdelere temkinli bakın.</span>`);
   el.innerHTML=out.join('<br>');
@@ -212,6 +254,7 @@ function summary(rows){
   try{META=await getJSON('data/meta.json');
     $('meta').textContent=`Arşivde sonucu belli ${META.finished.football} futbol + ${META.finished.basketball} basketbol maçı · son güncelleme ${META.updated}`;
     UP=await getJSON('data/upcoming.json');
+    try{LIVE=await getJSON('data/live.json')}catch(e){LIVE=[]}
   }catch(e){$('meta').textContent='Veri alınamadı, sayfayı yenileyin.'}
   await loadYears();run();
 })();
