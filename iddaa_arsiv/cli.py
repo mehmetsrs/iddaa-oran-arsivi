@@ -127,7 +127,12 @@ def cmd_query(s, a):
 def cmd_serve(s, a):
     import uvicorn
     from .web import create_app
-    print(f"Panel: http://{a.host}:{a.port}  (durdurmak için Ctrl+C)")
+    url = f"http://{'127.0.0.1' if a.host == '0.0.0.0' else a.host}:{a.port}"
+    print(f"Panel: {url}  (kapatmak için bu pencereyi kapatın veya Ctrl+C)")
+    if a.open:
+        import threading
+        import webbrowser
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     uvicorn.run(create_app(s), host=a.host, port=a.port, log_level="warning")
 
 
@@ -157,6 +162,7 @@ def main(argv=None) -> int:
     sv = sub.add_parser("serve", help="Web panelini aç")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
+    sv.add_argument("--open", action="store_true", help="Paneli tarayıcıda otomatik aç")
     a = ap.parse_args(argv)
 
     s = get_settings()

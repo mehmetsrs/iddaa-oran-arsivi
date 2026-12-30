@@ -42,28 +42,29 @@ Tarayıcıda: http://127.0.0.1:8000
 `collect` bir kez çalıştırıldığında o anki bülteni (≈ 200-250 maç) kaydeder. Bilgisayar kapalıyken
 de düzenli çalışması için **[DEPLOY.md](DEPLOY.md)** → GitHub Actions (ücretsiz) kurulumunu yapın.
 
-## Günlük kullanım
+## Günlük kullanım (en kolay yol)
 
-**Web paneli** — `python -m iddaa_arsiv serve`
-Spor dalı, MS 1 / X / 2, ± tolerans, Alt / Üst oranı, çizgi ve lig girin → Sorgula.
-Gösterilenler: örneklem sayısı ve uyarı, 1/X/2 ve İY 1/X/2 yüzdeleri, MS ve İY Alt/Üst yüzdeleri
-(her maçın kendi çizgisine göre), en sık MS skorları, en sık İY skorları, İY/MS sonuç dağılımı,
-en sık İY/MS skor çiftleri ve eşleşen maç listesi.
+Masaüstündeki **İddaa Sorgula** kısayoluna (veya klasördeki `Sorgula.bat`'a) çift tıklayın.
+Arşiv GitHub'dan güncellenir ve panel tarayıcıda kendiliğinden açılır.
 
-**Komut satırı**
+1. **Bültendeki maça dokunun.** Ana sayfada yaklaşan maçlar saatiyle listelenir; üstteki kutuya
+   takım veya lig adı yazarak süzebilirsiniz. Maça dokununca o maçın oranlarına benzer (±0.10)
+   bitmiş maçların sonucu düz Türkçe özetlenir: ev sahibi / beraberlik / deplasman yüzdeleri,
+   Alt/Üst yüzdesi, en sık skor, en sık İY/MS ve oranların ima ettiği olasılıkla karşılaştırma.
+2. **Bültende olmayan maç için** oranları tek kutuya boşlukla yazın: futbol `1.85 3.40 4.20`,
+   basketbol `1.45 2.70` (virgül de olur).
+3. Sonuç sayfasındaki düğmelerle aramayı genişletin (±0.20), daraltın (±0.05) veya Alt/Üst
+   oranını da eşleştirin. Ayrıntılı skor tabloları ve benzer maç listesi "Ayrıntılı tablolar"
+   altındadır.
+
+İşiniz bitince açılan siyah pencereyi kapatın.
+
+**Komut satırı (isteğe bağlı)**
 ```powershell
 python -m iddaa_arsiv query --sport football --ms1 1.85 --ms2 4.10 --tol 0.10 --line 2.5
 ```
-```powershell
-python -m iddaa_arsiv query --sport basketball --ms1 1.40 --ms2 2.80 --under 1.85 --over 1.85
-```
-```powershell
-python -m iddaa_arsiv status
-```
-Diğer seçenekler: `--msx`, `--ou-tol`, `--league "Süper Lig"`, `--max-minutes 60`
-(yalnızca kapanışı başlamadan en çok 60 dk önce yakalanmış maçlar), `--json`.
-
-Örneklem uyarıları: `< 20` maç **ÇOK AZ ÖRNEK**, `< 50` **az örnek** (`.env` ile değiştirilebilir).
+Diğer seçenekler: `--msx`, `--under`, `--over`, `--ou-tol`, `--league "Süper Lig"`,
+`--max-minutes 60`, `--json`. Örneklem uyarıları: `< 20` maç **ÇOK AZ ÖRNEK**, `< 50` **az örnek**.
 
 ## Kapanış oranı ve skor eşleştirme mantığı
 

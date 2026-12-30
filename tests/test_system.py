@@ -286,12 +286,40 @@ def test_export_roundtrip(conn, settings, tmp_path):
 def test_web(settings, conn):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
-    from iddaa_arsiv.web import create_app
+    from iddaa_arsiv.web import create_app, parse_odds_text
 
+    assert parse_odds_text("1,85 - 3.40 / 4,2") == [1.85, 3.4, 4.2]
     _finished(conn, 1, (2.0, 3.2, 3.6), 2.5, (1, 0), (2, 1))
+    # bültende bekleyen maç (tıklanacak liste)
+    conn.execute("""INSERT INTO matches (match_id, match_key, source, sport, league, kickoff_utc, home,
+        away, status, locked, ms_1, ms_x, ms_2, created_at, updated_at) VALUES
+        ('up1','k','test','football','TEST','2099-01-01T18:00:00Z','Gelecek Ev','Gelecek Dep',
+         'SCHEDULED',0,2.02,3.18,3.58,'x','x')""")
     client = TestClient(create_app(settings))
-    r = client.get("/", params={"sport": "football", "ms_1": "2,00", "ms_2": "3.6"})
-    assert r.status_code == 200 and "ÇOK AZ ÖRNEK" in r.text and "2-1" in r.text
-    j = client.get("/api/query", params={"ms_1": "2.0"}).json()
-    assert j["n"] == 1
+    home = client.get("/")
+    assert home.status_code == 200 and "Gelecek Ev" in home.text and "/sorgu?mac=up1" in home.text
+    r = client.get("/sorgu", params={"mac": "up1"})
+    assert r.status_code == 200 and "<b>1</b> bitmiş maç" in r.text and "2-1" in r.text
+    assert "ÇOK AZ ÖRNEK" in r.text
+    r = client.get("/sorgu", params={"sport": "football", "oranlar": "2,00 3,20 3,60"})
+    assert "<b>1</b> bitmiş maç" in r.text
+    r = client.get("/sorgu", params={"sport": "football", "oranlar": "9.5 9.5 9.5"})
+    assert "henüz yok" in r.text
+    assert "oranlarını boşlukla" in client.get("/sorgu", params={"oranlar": "abc"}).text
+    assert client.get("/api/query", params={"ms_1": "2.0"}).json()["n"] == 1
     assert client.get("/api/health").json()["healthy"] is True
+
+
+def test_restore_csv_updates_finished_scores(conn, settings, tmp_path):
+    conn.execute("""INSERT INTO matches (match_id, match_key, source, sport, kickoff_utc, home, away,
+        status, locked, ms_1, created_at, updated_at) VALUES
+        ('m1','k','test','football','2029-01-01T18:00:00Z','A','B','SCHEDULED',0,2.0,'x','x')""")
+    export_all(conn, settings.export_dir)
+    local = dbm.connect(tmp_path / "local.sqlite")
+    import_csv(local, settings.export_dir)
+    conn.execute("UPDATE matches SET status='FINISHED', ft_home=1, ft_away=0 WHERE match_id='m1'")
+    export_all(conn, settings.export_dir)
+    import_csv(local, settings.export_dir)  # ikinci çekişte skor yerel arşive de düşmeli
+    r = local.execute("SELECT status, ft_home FROM matches").fetchone()
+    assert (r["status"], r["ft_home"]) == ("FINISHED", 1)
+    local.close()

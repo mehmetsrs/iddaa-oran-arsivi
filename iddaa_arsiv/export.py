@@ -48,8 +48,13 @@ def import_csv(conn, export_dir: Path) -> dict:
             conn.execute("BEGIN")
             for row in r:
                 vals = [None if v == "" else v for v in row]
-                conn.execute(f"INSERT OR IGNORE INTO {table} ({','.join(cols)}) VALUES "
-                             f"({','.join('?' * len(cols))})", vals)
+                sql = f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})"
+                if table == "matches":  # biten maçın skoru vb. güncellenmiş olabilir -> UPSERT
+                    sql += " ON CONFLICT(match_id) DO UPDATE SET " + ", ".join(
+                        f"{c}=excluded.{c}" for c in cols if c != "match_id")
+                else:
+                    sql = sql.replace("INSERT INTO", "INSERT OR IGNORE INTO", 1)
+                conn.execute(sql, vals)
                 n += 1
             conn.execute("COMMIT")
         out[table] = n

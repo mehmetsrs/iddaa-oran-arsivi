@@ -146,5 +146,70 @@ def archive_stats(conn) -> dict:
         "basketball_finished": q("SELECT COUNT(*) FROM matches WHERE sport='basketball' AND status='FINISHED' AND ms_1 IS NOT NULL"),
         "scheduled": q("SELECT COUNT(*) FROM matches WHERE status='SCHEDULED'"),
         "snapshots": q("SELECT COUNT(*) FROM odds_snapshots"),
+        "last_update": q("SELECT MAX(updated_at) FROM matches"),
         "last_run": dict(last) if last else None,
     }
+
+
+def upcoming(conn, sport: str, now_iso: str, limit: int = 500) -> list[dict]:
+    """Bültende olan, henüz başlamamış ve oranı kayıtlı maçlar (panelde tıklanacak liste)."""
+    rows = conn.execute(
+        """SELECT match_id, league, kickoff_utc, home, away, ms_1, ms_x, ms_2,
+                  ou_line, ou_under, ou_over
+           FROM matches WHERE sport=? AND status='SCHEDULED' AND kickoff_utc > ?
+             AND ms_1 IS NOT NULL ORDER BY kickoff_utc, league LIMIT ?""",
+        (sport, now_iso, limit)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        local = from_iso(r["kickoff_utc"]).astimezone(TR_TZ)
+        d["day"] = local.strftime("%d.%m.%Y")
+        d["time"] = local.strftime("%H:%M")
+        out.append(d)
+    return out
+
+
+def _implied(odds: list) -> list:
+    """Oranların ima ettiği olasılıklar (iddaa payı çıkarılmış, normalize)."""
+    inv = [1 / o if o else 0 for o in odds]
+    s = sum(inv)
+    return [round(100 * x / s, 1) if s and x else None for x in inv]
+
+
+def plain_summary(res: dict) -> list[str]:
+    """Sonucu düz Türkçe cümlelere çevirir."""
+    p, n = res["params"], res["n"]
+    basket = p["sport"] == "basketball"
+    if n == 0:
+        return ["Arşivde bu oranlara benzeyen bitmiş maç henüz yok.",
+                "Arşiv yeni başladığı için bu normal; maçlar bittikçe sonuçlar burada birikecek. "
+                "Aşağıdan daha geniş aramayı deneyebilirsiniz."]
+    ms = res["ms"]
+    out = [f"Arşivde bu oranlara benzeyen (±{p['tol']:.2f}) <b>{n}</b> bitmiş maç bulundu."]
+    if basket:
+        out.append(f"Ev sahibi <b>%{ms['1']['pct']}</b> kazandı, deplasman <b>%{ms['2']['pct']}</b> kazandı.")
+    else:
+        out.append(f"Ev sahibi <b>%{ms['1']['pct']}</b> kazandı, <b>%{ms['X']['pct']}</b> berabere bitti, "
+                   f"deplasman <b>%{ms['2']['pct']}</b> kazandı.")
+    keys = ("1", "2") if basket else ("1", "X", "2")
+    odds = [p["ms_1"], p["ms_2"]] if basket else [p["ms_1"], p["ms_x"], p["ms_2"]]
+    if all(odds):
+        imp = _implied(odds)
+        parts = [f"{k}: %{i}" for k, i in zip(keys, imp)]
+        out.append("Karşılaştırma için, bu oranların ima ettiği olasılık → " + ", ".join(parts) + ".")
+    ou = res["ou"]
+    if ou["n"]:
+        out.append(f"Maçların <b>%{ou['over_pct']}</b>'i Üst, <b>%{ou['under_pct']}</b>'i Alt bitti "
+                   f"(her maç kendi çizgisine göre, {ou['n']} maç).")
+    if res["top_ft_scores"]:
+        t = res["top_ft_scores"][0]
+        out.append(f"En sık maç sonu skoru <b>{t['value']}</b> (%{t['pct']}, {t['count']} maç).")
+    if res["top_ht_scores"]:
+        t = res["top_ht_scores"][0]
+        out.append(f"İlk yarı en sık <b>{t['value']}</b> bitti (%{t['pct']}).")
+    if res["htft_results"]:
+        t = res["htft_results"][0]
+        out.append(f"En sık İY/MS: <b>{t['value']}</b> (%{t['pct']}).")
+    if res["warning"]:
+        out.append("⚠ " + res["warning"])
+    return out
