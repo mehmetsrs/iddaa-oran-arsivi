@@ -21,6 +21,7 @@ from . import db as dbm
 from .collector import collect
 from .config import ROOT
 from .export import export_recent
+from .site import build_site
 from .models import to_iso, utcnow
 from .providers import build_providers
 
@@ -50,9 +51,10 @@ def _git(*args, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
 
 
-def commit_and_push(export_dir: Path, message: str, repo: Path = ROOT) -> bool:
-    rel = export_dir.resolve().relative_to(repo.resolve()).as_posix()
-    _git("add", "-A", rel, cwd=repo)
+def commit_and_push(export_dir: Path, message: str, repo: Path = ROOT, extra: tuple = ()) -> bool:
+    for d in (export_dir, *extra):
+        if Path(d).exists():
+            _git("add", "-A", Path(d).resolve().relative_to(repo.resolve()).as_posix(), cwd=repo)
     if _git("diff", "--cached", "--quiet", cwd=repo).returncode == 0:
         return False
     if _git("commit", "-q", "-m", message, cwd=repo).returncode != 0:
@@ -84,13 +86,18 @@ def watch(settings, minutes: float, git_push: bool = False, commit_every: float 
         conn = dbm.connect(settings.db_path)
         try:
             export_recent(conn, settings.export_dir)
+            try:
+                build_site(conn, settings.site_dir)
+            except Exception:  # site verisi arşivi asla durdurmasın
+                log.exception("Site verisi yazılamadı")
             interval = next_interval(conn, utcnow())
         finally:
             conn.close()
         remaining = deadline - time.monotonic()
         last_turn = minutes <= 0 or remaining <= interval + 30
         if git_push and (time.monotonic() - last_commit >= commit_every * 60 or last_turn):
-            if commit_and_push(settings.export_dir, f"arşiv: {utcnow():%Y-%m-%d %H:%M} UTC"):
+            if commit_and_push(settings.export_dir, f"arşiv: {utcnow():%Y-%m-%d %H:%M} UTC",
+                               extra=(settings.site_dir / "data",)):
                 log.info("Arşiv GitHub'a gönderildi.")
             last_commit = time.monotonic()
         if last_turn:

@@ -48,8 +48,9 @@ jobs:
             echo "WATCH_MINUTES=0" >> "$GITHUB_ENV";   echo "Mod: 30 dakikada bir tek tur (private repo)"
           fi
 
-      - name: Son günlerin arşivini yükle
-        run: python -m iddaa_arsiv restore --recent
+      # Tüm arşiv yüklenir: telefon sitesinin yıllık dosyaları eksiksiz yazılsın
+      - name: Arşivi yükle
+        run: python -m iddaa_arsiv restore
 
       - name: git kimliği
         run: |

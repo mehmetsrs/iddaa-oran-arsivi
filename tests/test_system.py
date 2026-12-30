@@ -438,3 +438,17 @@ def test_web_shows_closing_odds(settings, conn):
     assert "maçtan 20 dk önce" in t
     assert "İY oranlarını da eşleştir" in t
     assert client.get("/sorgu", params={"mac": recs[0]["match_id"], "ht": 1}).status_code == 200
+
+
+def test_site_build(conn, tmp_path):
+    import json
+    from iddaa_arsiv.site import build_site
+    _finished(conn, 1, (2.0, 3.2, 3.6), 2.5, (1, 0), (2, 1))
+    out = build_site(conn, tmp_path, years=[int(r[0]) for r in conn.execute(
+        "SELECT DISTINCT substr(kickoff_utc,1,4) FROM matches")])
+    assert out["finished_football"] == 1
+    meta = json.loads((tmp_path / "data" / "meta.json").read_text(encoding="utf-8"))
+    y = meta["years"]["football"][0]
+    rows = json.loads((tmp_path / "data" / f"finished-football-{y}.json").read_text(encoding="utf-8"))
+    r = rows[0]
+    assert r[4:7] == [2.0, 3.2, 3.6] and r[15:19] == [1, 0, 2, 1]   # oranlar ve İY/MS skorları

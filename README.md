@@ -51,6 +51,14 @@ Enter'a basın; boş kutu filtre değildir. Tolerans ±0.02 – ±0.20 seçilir.
 benzeyen maçlar, sonra arşivdeki bitmiş benzer maçlar (gerçekleşen sonucun oranı yeşil) ve
 üstte yüzdelik özet gelir.
 
+## Telefondan bakmak (web sitesi)
+
+**https://mehmetsrs.github.io/iddaa-oran-arsivi/** — ücretsiz GitHub Pages. Bilgisayar gerekmez;
+takip döngüsü her ~10 dakikada `docs/data/*.json` dosyalarını güncelleyip gönderir, site kendiliğinden
+yenilenir. Aynı yan yana tablo ve arama satırı; bir bülten maçına dokununca oranlar kutulara gelir ve
+tüm Alt/Üst çizgileri ile skor oranları açılır. Telefonda tarayıcı menüsünden "Ana ekrana ekle" ile
+uygulama gibi kullanılabilir. Arşiv seçimi "son 2 yıl" (hızlı) veya "tüm yıllar".
+
 ## Sürekli takip (ne kadar yakın çekiliyor?)
 
 `python -m iddaa_arsiv watch` maça yaklaştıkça sıklaşan bir döngüdür: 20 dk içinde başlayacak maç

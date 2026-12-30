@@ -25,6 +25,7 @@ def load_dotenv(path: Path | None = None) -> None:
 class Settings:
     db_path: Path = field(default_factory=lambda: ROOT / "data" / "iddaa_arsiv.sqlite")
     export_dir: Path = field(default_factory=lambda: ROOT / "data" / "exports")
+    site_dir: Path = field(default_factory=lambda: ROOT / "docs")   # telefon sitesi (GitHub Pages)
     backup_dir: Path = field(default_factory=lambda: ROOT / "data" / "backups")
     providers: list[str] = field(default_factory=lambda: ["iddaa"])
     sportsbook_base: str = "https://sportsbookv2.iddaa.com/sportsbook"
@@ -65,6 +66,7 @@ def get_settings() -> Settings:
 
     s.db_path = path("DB_PATH", s.db_path)
     s.export_dir = path("EXPORT_DIR", s.export_dir)
+    s.site_dir = path("SITE_DIR", s.site_dir)
     s.backup_dir = path("BACKUP_DIR", s.backup_dir)
     if e.get("PROVIDERS"):
         s.providers = [x.strip() for x in e["PROVIDERS"].split(",") if x.strip()]

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14532d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>İddaa Oran Arşivi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f1f5f9;color:#0f172a}
+header{background:#14532d;color:#fff;padding:10px 12px}header h1{margin:0;font-size:18px}header small{opacity:.85;font-size:12px}
+main{max-width:1320px;margin:0 auto;padding:8px}
+.tabs{display:flex;gap:6px;margin:4px 0 8px}.tabs button{flex:1;padding:10px;border-radius:22px;border:0;background:#e2e8f0;font-size:15px;font-weight:600}
+.tabs button.on{background:#15803d;color:#fff}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:14px}
+.ctl select,.ctl button{padding:8px 10px;font-size:14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff}
+.ctl button.g{background:#64748b;color:#fff;border:0}
+.hint{font-size:12px;color:#64748b;margin:0 0 6px}
+.wrap{overflow-x:auto;background:#fff;border-radius:12px;box-shadow:0 1px 2px #0001;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums;min-width:820px}
+th{background:#14532d;color:#fff;padding:7px 3px;font-weight:600;text-align:center;white-space:nowrap}
+td{padding:6px 3px;border-bottom:1px solid #e2e8f0;text-align:center}
+th.l,td.l{text-align:left}td.mt{min-width:150px;max-width:220px}
+.st{position:sticky;left:0;z-index:2;background:inherit}th.st{background:#14532d}
+tr.f td{background:#ecfdf5;padding:4px 2px;border-bottom:2px solid #15803d}
+tr.f input{width:100%;min-width:46px;padding:7px 2px;font-size:14px;text-align:center;border:1px solid #94a3b8;border-radius:6px}
+tr.f input.l{text-align:left;min-width:110px}
+.grp{border-left:2px solid #cbd5e1}td.win{background:#bbf7d0;font-weight:700;color:#14532d}td.sc{font-weight:700}
+tr.up{cursor:pointer}tr.up:active td{background:#dcfce7}tr.pick td{background:#fef9c3}
+tr.sec td{background:#f1f5f9;font-weight:700;text-align:left;color:#334155}
+.tm{font-size:11px;color:#64748b}
+tr.det td{background:#fffbeb;text-align:left;padding:8px}
+.pill{display:inline-block;background:#f1f5f9;border-radius:14px;padding:3px 8px;margin:2px 3px 2px 0;white-space:nowrap}.pill b{color:#14532d}
+.sum{background:#fff;border-radius:12px;padding:10px;margin-bottom:8px;font-size:14px;line-height:1.7;box-shadow:0 1px 2px #0001}
+.warn{color:#92400e;font-weight:600}.crit{color:#991b1b;font-weight:600}
+.more{display:block;width:100%;padding:12px;margin:8px 0;border:0;border-radius:10px;background:#15803d;color:#fff;font-size:15px}
+.foot{font-size:12px;color:#64748b;margin:10px 2px}
+td .vw{position:sticky;left:6px;max-width:calc(100vw - 40px);white-space:normal}
+#load{padding:20px;text-align:center;color:#64748b}
+</style>
+</head>
+<body>
+<header><h1>İddaa Oran Arşivi</h1><small id="meta">yükleniyor…</small></header>
+<main>
+  <div class="tabs"><button id="t-f" class="on" onclick="setSport('f')">⚽ Futbol</button><button id="t-b" onclick="setSport('b')">🏀 Basketbol</button></div>
+  <div class="ctl">
+    <label>Tolerans <select id="tol" onchange="run()"><option>0.02</option><option selected>0.05</option><option>0.10</option><option>0.15</option><option>0.20</option></select></label>
+    <label>Arşiv <select id="yrs" onchange="loadYears().then(run)"><option value="2">son 2 yıl</option><option value="all">tüm yıllar</option></select></label>
+    <button class="g" onclick="clearF()">Temizle</button>
+  </div>
+  <p class="hint">Başlığın altındaki kutulara oran yazın (boş = filtre yok). Bülten maçına dokununca oranları kutulara gelir ve tüm oranları açılır. Tablo sağa kaydırılır.</p>
+  <div id="sum" class="sum" style="display:none"></div>
+  <div class="wrap"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+  <div id="load">Veri yükleniyor…</div>
+  <p class="foot">Veri: iddaa.com bülteni ve sonuç servisi, bulutta otomatik toplanır. Geçmiş istatistik gelecekteki sonucu garanti etmez. 18 yaş altı bahis oynayamaz.</p>
+</main>
+<script>
+"use strict";
+// Bitmiş maç satırı indeksleri (iddaa_arsiv/site.py ile aynı)
+const D=0,LG=1,H=2,A=3,M1=4,MX=5,M2=6,OUL=7,OUU=8,OUO=9,U25=10,O25=11,I1=12,IX=13,I2=14,IH=15,IA=16,FH=17,FA=18;
+let META=null, UP=[], FIN={f:[],b:[]}, LOADED={f:new Set(),b:new Set()};
+let sport='f', pick=null, shown=200;
+const $=id=>document.getElementById(id);
+const n2=x=>x==null?'':Number(x).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{v=(v||'').trim().replace(',','.');if(!v)return null;const x=parseFloat(v);return isNaN(x)?null:x};
+const score=v=>{const m=(v||'').match(/^\s*(\d+)\s*[-:]\s*(\d+)\s*$/);return m?[+m[1],+m[2]]:null};
+const res=(h,a)=>h==null||a==null?null:(h>a?'1':h<a?'2':'X');
+const pct=(k,t)=>t?Math.round(1000*k/t)/10:0;
+const near=(v,t,tol)=>t==null||(v!=null&&Math.abs(v-t)<=tol+1e-9);
+const base=x=>x+'?v='+Math.floor(Date.now()/60000); // önbellek: dakikada bir yenile
+
+function cols(){return sport==='b'
+  ?[['MS 1','m1'],['MS 2','m2'],['Çizgi','cz','grp'],['Alt','alt'],['Üst','ust']]
+  :[['MS 1','m1'],['X','mx'],['MS 2','m2'],['2.5 Alt','alt','grp'],['2.5 Üst','ust']]}
+function F(){const o={};document.querySelectorAll('tr.f input').forEach(i=>o[i.name]=i.value);return o}
+
+function drawHead(keep){
+  const old=keep?F():{};
+  const c=cols();
+  const inp=(nm,ph='',cl='')=>`<input name="${nm}" value="${esc(old[nm]||'')}" placeholder="${ph}" inputmode="${['takim','iy','ms'].includes(nm)?'text':'decimal'}" ${cl?`class="${cl}"`:''}>`;
+  $('head').innerHTML=`<tr><th class="l st">Maç</th>${c.map(x=>`<th class="${x[2]||''}">${x[0]}</th>`).join('')}<th class="grp">İY</th><th class="grp">İY 1</th><th>İY X</th><th>İY 2</th><th class="grp">MS</th></tr>`+
+   `<tr class="f"><td class="l st">${inp('takim','takım / lig','l')}</td>${c.map(x=>`<td class="${x[2]||''}">${inp(x[1])}</td>`).join('')}<td class="grp">${inp('iy','1-0')}</td><td class="grp">${inp('i1')}</td><td>${inp('ix')}</td><td>${inp('i2')}</td><td class="grp">${inp('ms','2-1')}</td></tr>`;
+  document.querySelectorAll('tr.f input').forEach(i=>{i.addEventListener('input',deb);i.addEventListener('keydown',e=>{if(e.key==='Enter'){i.blur();run()}})});
+}
+let tm=null;function deb(){clearTimeout(tm);tm=setTimeout(()=>{shown=200;run()},450)}
+
+function setSport(s){sport=s;pick=null;shown=200;$('t-f').className=s==='f'?'on':'';$('t-b').className=s==='b'?'on':'';drawHead(false);loadYears().then(run)}
+function clearF(){pick=null;shown=200;drawHead(false);run()}
+
+async function getJSON(p){const r=await fetch(base(p));if(!r.ok)throw new Error(p+' '+r.status);return r.json()}
+async function loadYears(){
+  const sp=sport==='f'?'football':'basketball';
+  let ys=(META&&META.years[sp])||[];
+  if($('yrs').value!=='all')ys=ys.slice(0,2);
+  $('load').style.display='';$('load').textContent='Arşiv yükleniyor…';
+  for(const y of ys){if(LOADED[sport].has(y))continue;
+    try{FIN[sport]=FIN[sport].concat(await getJSON(`data/finished-${sp}-${y}.json`));LOADED[sport].add(y)}catch(e){console.warn(e)}}
+  FIN[sport].sort((a,b)=>a[D]<b[D]?1:-1);
+  $('load').style.display='none';
+}
+
+function upOdds(m){const o=m.o; // [m1,mx,m2,oul,ouu,ouo,u25,o25,i1,ix,i2]
+  return sport==='b'?{m1:o[0],mx:o[1],m2:o[2],cz:o[3],alt:o[4],ust:o[5],i1:o[8],ix:o[9],i2:o[10]}
+                    :{m1:o[0],mx:o[1],m2:o[2],alt:o[6],ust:o[7],i1:o[8],ix:o[9],i2:o[10]}}
+function finOdds(r){return sport==='b'?{m1:r[M1],mx:r[MX],m2:r[M2],cz:r[OUL],alt:r[OUU],ust:r[OUO],i1:r[I1],ix:r[IX],i2:r[I2]}
+                                    :{m1:r[M1],mx:r[MX],m2:r[M2],alt:r[U25],ust:r[O25],i1:r[I1],ix:r[IX],i2:r[I2]}}
+
+function matcher(f,tol){
+  const t={};for(const k of ['m1','mx','m2','alt','ust','i1','ix','i2'])t[k]=num(f[k]);
+  const cz=num(f.cz), tk=(f.takim||'').trim().toLocaleLowerCase('tr');
+  const any=Object.values(t).some(v=>v!=null)||cz!=null||tk||score(f.iy)||score(f.ms);
+  const ok=(o,txt)=>Object.keys(t).every(k=>near(o[k],t[k],tol))&&(cz==null||o.cz===cz)&&(!tk||txt.toLocaleLowerCase('tr').includes(tk));
+  return {any,ok};
+}
+
+function run(){
+  const f=F(), tol=parseFloat($('tol').value), mt=matcher(f,tol);
+  const iy=score(f.iy), ms=score(f.ms);
+  const c=cols(), rows=[], NC=c.length+6;
+  // ---- bülten ----
+  const nowTR=new Date(Date.now()+3*3600e3).toISOString().slice(0,16).replace('T',' ');
+  let ups=UP.filter(m=>m.s===sport&&m.t>nowTR);
+  if(mt.any)ups=ups.filter(m=>m===pick||mt.ok(upOdds(m),`${m.h} ${m.a} ${m.lg}`));
+  if(ups.length){
+    rows.push(`<tr class="sec"><td class="st" colspan="${NC}">${mt.any?'Bültende bu oranlara benzeyen maçlar':'Bülten — yaklaşan maçlar'} (${ups.length})</td></tr>`);
+    ups.forEach((m,i)=>{const o=upOdds(m);
+      rows.push(`<tr class="up${m===pick?' pick':''}" data-i="${UP.indexOf(m)}"><td class="l mt st">${esc(m.h)} – ${esc(m.a)}<div class="tm">${esc(m.t.slice(8,10)+'.'+m.t.slice(5,7)+' '+m.t.slice(11))} · ${esc(m.lg)}</div></td>`+
+        c.map(x=>`<td class="${x[2]||''}">${x[1]==='cz'?(o.cz??''):n2(o[x[1]])}</td>`).join('')+
+        `<td class="grp">–</td><td class="grp">${n2(o.i1)}</td><td>${n2(o.ix)}</td><td>${n2(o.i2)}</td><td class="grp">–</td></tr>`);
+      if(m===pick)rows.push(`<tr class="det"><td colspan="${NC}"><div class="vw">${detail(m)}</div></td></tr>`);
+    });
+  }
+  // ---- arşiv ----
+  let fin=FIN[sport];
+  if(mt.any)fin=fin.filter(r=>mt.ok(finOdds(r),`${r[H]} ${r[A]} ${r[LG]}`)&&(!iy||(r[IH]===iy[0]&&r[IA]===iy[1]))&&(!ms||(r[FH]===ms[0]&&r[FA]===ms[1])));
+  rows.push(`<tr class="sec"><td class="st" colspan="${NC}">${mt.any?'Arşivde bu oranlara benzeyen bitmiş maçlar':'Son biten maçlar'} (${fin.length})</td></tr>`);
+  if(!fin.length)rows.push(`<tr><td class="l" colspan="${NC}"><div class="vw">${FIN[sport].length?'Bu filtreye uyan bitmiş maç yok. Toleransı artırın veya kutu boşaltın.':'Arşivde henüz bitmiş maç yok. Maçlar bittikçe skorlarıyla burada birikecek.'}</div></td></tr>`);
+  for(const r of fin.slice(0,shown)){const o=finOdds(r);
+    const rf=res(r[FH],r[FA]), rh=res(r[IH],r[IA]), tot=r[FH]+r[FA], line=sport==='b'?r[OUL]:2.5;
+    const w={}; if(rf==='1')w.m1=1; if(rf==='2')w.m2=1; if(rf==='X')w.mx=1;
+    if(line!=null&&tot!==line)w[tot>line?'ust':'alt']=1;
+    const wh={}; if(rh==='1')wh.i1=1; if(rh==='X')wh.ix=1; if(rh==='2')wh.i2=1;
+    const cell=(k,v,g,ww)=>`<td class="${[g||'',ww[k]?'win':''].join(' ').trim()}">${v}</td>`;
+    rows.push(`<tr><td class="l mt st">${esc(r[H])} – ${esc(r[A])}<div class="tm">${esc(r[D].slice(8,10)+'.'+r[D].slice(5,7)+'.'+r[D].slice(0,4)+' '+r[D].slice(11))} · ${esc(r[LG])}</div></td>`+
+      c.map(x=>cell(x[1],x[1]==='cz'?(o.cz??''):n2(o[x[1]]),x[2],w)).join('')+
+      `<td class="grp sc">${r[IH]==null?'–':r[IH]+'-'+r[IA]}</td>`+cell('i1',n2(o.i1),'grp',wh)+cell('ix',n2(o.ix),'',wh)+cell('i2',n2(o.i2),'',wh)+
+      `<td class="grp sc">${r[FH]}-${r[FA]}</td></tr>`);
+  }
+  $('body').innerHTML=rows.join('');
+  if(fin.length>shown){const b=document.createElement('tr');b.innerHTML=`<td colspan="${NC}"><button class="more" onclick="shown+=300;run()">Daha fazla göster (${fin.length-shown} kaldı)</button></td>`;$('body').appendChild(b)}
+  document.querySelectorAll('tr.up').forEach(tr=>tr.onclick=()=>choose(UP[+tr.dataset.i]));
+  summary(mt.any?fin:null);
+  location.replace('#'+new URLSearchParams(Object.assign({s:sport,tol:$('tol').value},Object.fromEntries(Object.entries(f).filter(([k,v])=>v)))).toString());
+}
+
+function choose(m){
+  if(pick===m){pick=null;run();return}
+  pick=m;const o=upOdds(m);drawHead(false);
+  const set=(k,v)=>{const i=document.querySelector(`tr.f input[name="${k}"]`);if(i&&v!=null)i.value=sport==='b'&&k==='cz'?v:Number(v).toFixed(2)};
+  set('m1',o.m1);set('m2',o.m2);if(sport==='f')set('mx',o.mx);
+  shown=200;run();
+}
+
+function detail(m){
+  const P=(k,v)=>`<span class="pill">${esc(k)} <b>${n2(v)}</b></span>`;
+  let h=`<b>${esc(m.h)} – ${esc(m.a)}</b> <span class="tm">${m.m!=null?'maçtan '+Math.round(m.m)+' dk önce alınan son oranlar':''}</span><br>`;
+  const lines=(t,d)=>{const ks=Object.keys(d||{}).sort((a,b)=>a-b);return ks.length?`${t}: `+ks.map(k=>`<span class="pill">${k} Alt <b>${n2(d[k][0])}</b> / Üst <b>${n2(d[k][1])}</b></span>`).join(''):''};
+  const scs=(t,d)=>{const e=Object.entries(d||{}).sort((a,b)=>a[1]-b[1]);return e.length?`${t}: `+e.map(([k,v])=>P(k,v)).join(''):''};
+  const parts=[lines(sport==='b'?'Toplam sayı Alt/Üst':'Alt/Üst',m.ou),lines('İY Alt/Üst',m.hou),scs('Maç Skoru',m.sc),scs('İY Skoru',m.hsc)].filter(Boolean);
+  if(!parts.length||(sport==='f'&&!Object.keys(m.sc||{}).length))parts.push('<span class="tm">Skor ve tüm çizgi oranları maçın başlamasına 2,5 saat kala iddaa\'dan çekilir.</span>');
+  return h+parts.join('<br>');
+}
+
+function summary(rows){
+  const el=$('sum');if(!rows){el.style.display='none';return}
+  el.style.display='';const n=rows.length;
+  if(!n){el.innerHTML='<b>Arşivde bu oranlara benzeyen bitmiş maç yok.</b> Toleransı artırın veya bazı kutuları boşaltın. Arşiv büyüdükçe sonuçlar artar.';return}
+  const P=(k,v)=>`<span class="pill">${esc(k)} <b>%${v}</b></span>`;
+  const cnt=a=>{const c={};a.forEach(x=>c[x]=(c[x]||0)+1);return c};
+  const top=(a,k=6)=>{const c=cnt(a),t=a.length;return Object.entries(c).sort((x,y)=>y[1]-x[1]).slice(0,k).map(([v,q])=>P(v,pct(q,t))).join('')};
+  const ft=cnt(rows.map(r=>res(r[FH],r[FA])));
+  const out=[`<b>${n} bitmiş maç</b> &nbsp; MS: `+P('1',pct(ft['1']||0,n))+(sport==='f'?P('X',pct(ft['X']||0,n)):'')+P('2',pct(ft['2']||0,n))];
+  const hr=rows.filter(r=>r[IH]!=null), ht=cnt(hr.map(r=>res(r[IH],r[IA])));
+  if(sport==='f'){
+    const L=[0.5,1.5,2.5,3.5,4.5].map(l=>P(l+' Üst',pct(rows.filter(r=>r[FH]+r[FA]>l).length,n)));
+    out.push('Gol çizgileri: '+L.join(''));
+    if(hr.length)out.push(`İY (${hr.length} maç): `+P('1',pct(ht['1']||0,hr.length))+P('X',pct(ht['X']||0,hr.length))+P('2',pct(ht['2']||0,hr.length))+' &nbsp; '+
+      [0.5,1.5,2.5].map(l=>P('İY '+l+' Üst',pct(hr.filter(r=>r[IH]+r[IA]>l).length,hr.length))).join(''));
+  }else{
+    const wl=rows.filter(r=>r[OUL]!=null&&r[FH]+r[FA]!==r[OUL]);
+    if(wl.length)out.push('Toplam sayı (kendi çizgisine göre): '+P('Alt',pct(wl.filter(r=>r[FH]+r[FA]<r[OUL]).length,wl.length))+P('Üst',pct(wl.filter(r=>r[FH]+r[FA]>r[OUL]).length,wl.length)));
+    if(hr.length)out.push(`İY (${hr.length} maç): `+P('1',pct(ht['1']||0,hr.length))+P('X',pct(ht['X']||0,hr.length))+P('2',pct(ht['2']||0,hr.length)));
+  }
+  if(sport==='f'){out.push('En sık MS skoru: '+top(rows.map(r=>r[FH]+'-'+r[FA])));
+    if(hr.length)out.push('En sık İY skoru: '+top(hr.map(r=>r[IH]+'-'+r[IA])));}
+  if(hr.length)out.push('İY/MS: '+top(hr.map(r=>res(r[IH],r[IA])+'/'+res(r[FH],r[FA]))));
+  if(n<20)out.push(`<span class="crit">⚠ ÇOK AZ ÖRNEK (${n}): yüzdeler güvenilir değil.</span>`);
+  else if(n<50)out.push(`<span class="warn">⚠ Az örnek (${n}): yüzdelere temkinli bakın.</span>`);
+  el.innerHTML=out.join('<br>');
+}
+
+(async function init(){
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('s')==='b')sport='b';
+  if(h.get('tol'))$('tol').value=h.get('tol');
+  $('t-f').className=sport==='f'?'on':'';$('t-b').className=sport==='b'?'on':'';
+  drawHead(false);
+  document.querySelectorAll('tr.f input').forEach(i=>{if(h.get(i.name))i.value=h.get(i.name)});
+  try{META=await getJSON('data/meta.json');
+    $('meta').textContent=`Arşivde sonucu belli ${META.finished.football} futbol + ${META.finished.basketball} basketbol maçı · son güncelleme ${META.updated}`;
+    UP=await getJSON('data/upcoming.json');
+  }catch(e){$('meta').textContent='Veri alınamadı, sayfayı yenileyin.'}
+  await loadYears();run();
+})();
+</script>
+</body>
+</html>
