@@ -22,8 +22,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from . import db as dbm
-from .models import MARKET_GROUPS, ODDS_FIELDS, STATUS_RANK, MatchRecord, SchemaError, \
-    from_iso, parse_record, to_iso, utcnow
+from .models import (MARKET_GROUPS, ODDS_FIELDS, STATUS_RANK, MatchRecord, SchemaError,
+                     from_iso, markets_to_columns, parse_record, to_iso, utcnow)
 from .providers.base import Feed, Provider
 
 log = logging.getLogger(__name__)
@@ -56,6 +56,16 @@ def _merged_odds(row, new: dict) -> dict:
             for f in fields:
                 cur[f] = new.get(f)
     return cur
+
+
+def _snapshot_due(last, fetched_at: datetime, kickoff: datetime) -> bool:
+    """Oran geçmişi 5 yılda şişmesin: ilk (açılış) oran her zaman; sonra en az 2 saatte bir,
+    son 1 saatte en az 10 dakikada bir. Kapanış oranı zaten matches tablosunda tam tutulur."""
+    if last is None:
+        return True
+    gap = (fetched_at - from_iso(last["fetched_at"])).total_seconds() / 60
+    to_ko = (kickoff - fetched_at).total_seconds() / 60
+    return gap >= 120 or (to_ko <= 60 and gap >= 10)
 
 
 def apply_record(conn, rec: MatchRecord, fetched_at: datetime, source: str,
@@ -95,10 +105,11 @@ def apply_record(conn, rec: MatchRecord, fetched_at: datetime, source: str,
                      (rec.league or row["league"], to_iso(rec.kickoff), rec.home, rec.away, mid))
         if rec.odds:
             last = conn.execute(
-                f"SELECT {', '.join(ODDS_FIELDS)} FROM odds_snapshots WHERE match_id=? "
+                f"SELECT fetched_at, {', '.join(ODDS_FIELDS)} FROM odds_snapshots WHERE match_id=? "
                 "ORDER BY fetched_at DESC, id DESC LIMIT 1", (mid,)).fetchone()
             new_vals = tuple(rec.odds.get(f) for f in ODDS_FIELDS)
-            if last is None or tuple(last) != new_vals:
+            prev = None if last is None else tuple(last[f] for f in ODDS_FIELDS)
+            if prev != new_vals and _snapshot_due(last, fetched_at, rec.kickoff):
                 mins = (rec.kickoff - fetched_at).total_seconds() / 60
                 conn.execute(
                     f"""INSERT INTO odds_snapshots (match_id, source, fetched_at, minutes_to_kickoff,
@@ -113,12 +124,10 @@ def apply_record(conn, rec: MatchRecord, fetched_at: datetime, source: str,
                 (*[merged[f] for f in ODDS_FIELDS], to_iso(fetched_at), round(mins, 1), mid))
 
     if prematch and not locked and rec.markets:
-        types = sorted({m[0] for m in rec.markets})
-        conn.execute(f"DELETE FROM closing_markets WHERE match_id=? AND market IN "
-                     f"({','.join('?' * len(types))})", (mid, *types))
-        conn.executemany(
-            "INSERT OR REPLACE INTO closing_markets (match_id, market, line, outcome, odd, captured_at)"
-            " VALUES (?,?,?,?,?,?)", [(mid, *m, to_iso(fetched_at)) for m in rec.markets])
+        cols = markets_to_columns(rec.markets)  # gelen pazar grupları bütün olarak yenilenir
+        if cols:
+            conn.execute(f"UPDATE matches SET {', '.join(k + '=?' for k in cols)}, markets_captured_at=? "
+                         "WHERE match_id=?", (*cols.values(), to_iso(fetched_at), mid))
 
     # Durum ve skor
     old_status = row["status"]

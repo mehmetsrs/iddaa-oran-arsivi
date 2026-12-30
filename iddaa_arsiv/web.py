@@ -11,10 +11,11 @@ import re
 from html import escape
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Request, Query
 from fastapi.responses import HTMLResponse
 
 from . import db as dbm
+from .table import render_table
 from .models import TR_TZ, from_iso, to_iso, utcnow
 from .query import QueryParams, archive_stats, closing_markets, plain_summary, similar, upcoming
 
@@ -22,7 +23,7 @@ CSS = """
 *{box-sizing:border-box}body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
 header{background:#14532d;color:#fff;padding:12px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 header a{color:#fff;text-decoration:none}header h1{margin:0;font-size:19px}header small{opacity:.8;font-size:12px}
-main{max-width:1000px;margin:0 auto;padding:12px}
+main{max-width:1320px;margin:0 auto;padding:12px}
 .tabs{display:flex;gap:6px;margin:6px 0 10px}.tabs a{padding:8px 14px;border-radius:20px;background:#e2e8f0;
 color:#0f172a;text-decoration:none;font-weight:600}.tabs a.on{background:#15803d;color:#fff}
 .card{background:#fff;border-radius:12px;padding:14px;margin:10px 0;box-shadow:0 1px 2px #0001}
@@ -173,35 +174,14 @@ def create_app(settings) -> FastAPI:
         return dbm.connect(settings.db_path)
 
     @app.get("/", response_class=HTMLResponse)
-    def index(sport: str = "football"):
-        sport = sport if sport in ("football", "basketball") else "football"
+    def index(request: Request):
         c = conn()
         try:
             stats = archive_stats(c)
-            matches = upcoming(c, sport, to_iso(utcnow()))
+            body = render_table(c, settings, dict(request.query_params))
         finally:
             c.close()
-        out = [_tabs(sport), _manual_form(sport)]
-        out.append("<div class=card><input id=q placeholder='Takım veya lig ara…' style='width:100%' "
-                   "oninput=\"var v=this.value.toLocaleLowerCase('tr');document.querySelectorAll('.m')"
-                   ".forEach(function(e){e.style.display=e.dataset.s.indexOf(v)>-1?'':'none'})\">"
-                   "<div class=muted style='margin-top:6px'>Bir maça dokunun: o maçın oranlarına benzer geçmiş "
-                   "maçların nasıl bittiğini gösterir.</div>")
-        if not matches:
-            out.append("<p>Bültende kayıtlı yaklaşan maç yok. Arşiv güncellenince burada görünecek.</p>")
-        day = None
-        for m in matches:
-            if m["day"] != day:
-                day = m["day"]
-                out.append(f"<div class=day>{day}</div>")
-            o = [m["ms_1"], m["ms_2"]] if sport == "basketball" else [m["ms_1"], m["ms_x"], m["ms_2"]]
-            odds = "".join(f"<b>{_num(x)}</b>" for x in o)
-            search = escape(f"{m['home']} {m['away']} {m['league']}".lower())
-            out.append(f"<a class=m href='/sorgu?{urlencode({'mac': m['match_id']})}' data-s=\"{search}\">"
-                       f"<span class=t>{m['time']}</span><span>{escape(m['home'])} – {escape(m['away'])}"
-                       f"<div class=lg>{escape(m['league'] or '')}</div></span><span class=o>{odds}</span></a>")
-        out.append("</div>")
-        return _page("".join(out), stats)
+        return _page(body, stats)
 
     @app.get("/sorgu", response_class=HTMLResponse)
     def sorgu(sport: str = "football", mac: str | None = None, oranlar: str | None = None,

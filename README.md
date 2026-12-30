@@ -42,6 +42,23 @@ Tarayıcıda: http://127.0.0.1:8000
 `collect` bir kez çalıştırıldığında o anki bülteni (≈ 200-250 maç) kaydeder. Bilgisayar kapalıyken
 de düzenli çalışması için **[DEPLOY.md](DEPLOY.md)** → GitHub Actions (ücretsiz) kurulumunu yapın.
 
+## Ana sayfa: yan yana oran tablosu
+
+Futbol: `Tarih | Maç | MS 1 | X | MS 2 | 2.5 Alt | 2.5 Üst | İY | İY 1 | İY X | İY 2 | MS`
+(basketbol: MS 1 | MS 2 | Çizgi | Alt | Üst …). Başlığın hemen altındaki satır arama satırıdır:
+istediğiniz kutuya oran (ör. MS 1 = 1.85), İY/MS kutusuna skor (ör. 1-0) veya takım/lig yazıp
+Enter'a basın; boş kutu filtre değildir. Tolerans ±0.02 – ±0.20 seçilir. Önce bültende bu oranlara
+benzeyen maçlar, sonra arşivdeki bitmiş benzer maçlar (gerçekleşen sonucun oranı yeşil) ve
+üstte yüzdelik özet gelir.
+
+## Sürekli takip (ne kadar yakın çekiliyor?)
+
+`python -m iddaa_arsiv watch` maça yaklaştıkça sıklaşan bir döngüdür: 20 dk içinde başlayacak maç
+varsa 90 sn'de bir, 75 dk içinde veya oynanmakta olan maç varsa 3 dk'da bir, aksi halde 10 dk'da bir
+çeker. Kapanış oranı başlama anından önceki son başarılı çekimdir; devre arası skoru ve maç sonu
+birkaç dakika içinde gelir. GitHub Actions'ta: **public repo** = sürekli takip (ücretsiz, sınırsız
+dakika), **private repo** = 30 dakikada bir tek tur (ücretsiz 2000 dk/ay sınırı).
+
 ## Günlük kullanım (en kolay yol)
 
 Masaüstündeki **İddaa Sorgula** kısayoluna (veya klasördeki `Sorgula.bat`'a) çift tıklayın.
@@ -88,7 +105,7 @@ Diğer seçenekler: `--msx`, `--under`, `--over`, `--ou-tol`, `--league "Süper 
    çalıştırmada tekrar denenir.
 5. Durum geri gitmez (FINISHED → SCHEDULED olmaz).
 
-**Ek kapanış pazarları** (`closing_markets` tablosu): Maç Skoru, İY Skoru ve tüm Alt/Üst / İY
+**Ek kapanış pazarları** (`matches` satırında `ou_lines`, `ht_ou_lines`, `score_odds`, `ht_score_odds`): Maç Skoru, İY Skoru ve tüm Alt/Üst / İY
 Alt/Üst çizgileri iddaa'da yalnızca maç detayında (`sportsbook/event/<id>`) bulunur. Maç başına bir
 istek gerektirdiği için yalnızca başlamasına `DETAIL_WINDOW_MINUTES` (vars. 150) dk kalan maçlar
 için çekilir; kapanış için önemli olan da bu son saatlerdir. Bu oranlar da maç başlayınca kilitlenir.
@@ -107,7 +124,9 @@ Pazarlar: Futbol `Maç Sonucu`, `Alt/Üst` (ana çizgi 2.5), `1. Yarı Sonucu`, 
 * Her besleme ayrı SAVEPOINT içinde yazılır; hata olursa yalnızca o besleme geri alınır.
 * Çalıştırma öncesi `data/backups/last_good.sqlite` alınır; sonrasında bütünlük kontrolü başarısızsa
   geri yüklenir. Hiçbir kaynaktan veri alınamazsa `collect` çıkış kodu 3 döner (Actions commit etmez).
-* CSV/JSON yedek: `data/exports/matches.csv`, `matches.json`, `odds_snapshots.csv`.
+* Arşiv: maç gününe göre günlük CSV — `data/exports/YYYY/MM/YYYY-MM-DD_matches.csv` ve
+  `_snapshots.csv`. Eski günlerin dosyası değişmez; 5+ yıl birikse de dosya başına birkaç yüz KB
+  kalır (toplam 5 yılda tahminen 0,5–1 GB). Arşivden silme yoktur.
   SQLite kaybolursa: `python -m iddaa_arsiv restore-csv`.
 
 ## Klasör yapısı
@@ -150,8 +169,8 @@ Fixture'lar test içindir, arşiv veritabanına yazılmaz.
 (SCHEDULED/HT/FINISHED), locked, ms_1, ms_x, ms_2, ou_line, ou_under, ou_over, ht_1, ht_x, ht_2,
 ht_ou_line, ht_under, ht_over, closing_captured_at, closing_minutes_before, ht_home, ht_away,
 ft_home, ft_away, created_at, updated_at.
-`closing_markets`: maç öncesi son oranlar — market (ou / ht_ou / score / ht_score), line, outcome
-(under/over veya "1-0", "diğer"), odd, captured_at.
+`matches.ou_lines` vb.: tüm çizgiler `"0.5=11.2/1.01|2.5=2.1/1.43"` (çizgi=Alt/Üst), skorlar
+`"1-0=7.14|1-1=5.61|diğer=17.3"` biçiminde sıkıştırılmış.
 `odds_snapshots`: her oran değişikliği (fetched_at, minutes_to_kickoff, tüm oran alanları).
 `collector_runs`: her çalıştırmanın özeti ve hataları.
 Saatler UTC saklanır, panelde Türkiye saatiyle (UTC+3) gösterilir.

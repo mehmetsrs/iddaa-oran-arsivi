@@ -42,6 +42,66 @@ EXTRA_MARKETS = ("ou", "ht_ou", "score", "ht_score")
 TR_TZ = timezone(timedelta(hours=3))  # Türkiye 2016'dan beri sabit UTC+3
 
 
+# ---- Sıkıştırılmış pazar metinleri (5 yıllık arşivi küçük tutmak için tek hücrede) ----
+#   çizgiler : "0.5=11.2/1|1.5=3.75/1.11"      (çizgi=Alt/Üst)
+#   skorlar  : "1-0=7.14|1-1=5.61|diğer=17.3"
+def pack_lines(d: dict) -> str | None:
+    if not d:
+        return None
+    return "|".join(f"{line:g}={v.get('under', '') or ''}/{v.get('over', '') or ''}"
+                    for line, v in sorted(d.items()))
+
+
+def unpack_lines(s: str | None) -> dict:
+    out = {}
+    for part in (s or "").split("|"):
+        if "=" not in part:
+            continue
+        line, _, uo = part.partition("=")
+        u, _, o = uo.partition("/")
+        try:
+            out[float(line)] = {"under": float(u) if u else None, "over": float(o) if o else None}
+        except ValueError:
+            continue
+    return out
+
+
+def pack_scores(d: dict) -> str | None:
+    return "|".join(f"{k}={v:g}" for k, v in sorted(d.items(), key=lambda kv: kv[1])) if d else None
+
+
+def unpack_scores(s: str | None) -> dict:
+    out = {}
+    for part in (s or "").split("|"):
+        k, _, v = part.partition("=")
+        try:
+            out[k] = float(v)
+        except ValueError:
+            continue
+    return out
+
+
+def markets_to_columns(markets: list) -> dict:
+    """[(market, line, outcome, odd)] -> {kolon: packed} (yalnızca gelen pazarlar)."""
+    lines = {"ou": {}, "ht_ou": {}}
+    scores = {"score": {}, "ht_score": {}}
+    for market, line, outcome, odd in markets:
+        if market in lines:
+            lines[market].setdefault(line, {})[outcome] = odd
+        elif market in scores:
+            scores[market][outcome] = odd
+    cols = {}
+    if lines["ou"]:
+        cols["ou_lines"] = pack_lines(lines["ou"])
+    if lines["ht_ou"]:
+        cols["ht_ou_lines"] = pack_lines(lines["ht_ou"])
+    if scores["score"]:
+        cols["score_odds"] = pack_scores(scores["score"])
+    if scores["ht_score"]:
+        cols["ht_score_odds"] = pack_scores(scores["ht_score"])
+    return cols
+
+
 class SchemaError(ValueError):
     """Kayıt beklenen şemaya uymuyor."""
 

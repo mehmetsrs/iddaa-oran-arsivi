@@ -18,7 +18,7 @@ import pytest
 from iddaa_arsiv import db as dbm
 from iddaa_arsiv.collector import apply_feed, collect, RunReport
 from iddaa_arsiv.config import Settings
-from iddaa_arsiv.export import export_all, import_csv
+from iddaa_arsiv.export import export_all, import_files
 from iddaa_arsiv.http import FetchError, HttpClient
 from iddaa_arsiv.models import SchemaError, parse_record
 from iddaa_arsiv.providers.base import Feed, Provider
@@ -275,12 +275,54 @@ def test_basketball_query_null_draw(conn):
 
 def test_export_roundtrip(conn, settings, tmp_path):
     _finished(conn, 1, (2.0, 3.2, 3.6), 2.5, (1, 0), (2, 1))
-    assert export_all(conn, settings.export_dir)["matches"] == 1
+    out = export_all(conn, settings.export_dir)
+    assert out["matches_in_window"] == 1 and out["files_changed"] >= 1
+    files = list(settings.export_dir.glob("*/*/*_matches.csv"))
+    assert len(files) == 1 and files[0].name.endswith("_matches.csv")   # YYYY/MM/YYYY-MM-DD_matches.csv
+    assert export_all(conn, settings.export_dir)["files_changed"] == 0  # değişmeyen dosya yeniden yazılmaz
     c2 = dbm.connect(tmp_path / "restored.sqlite")
-    assert import_csv(c2, settings.export_dir)["matches"] == 1
+    assert import_files(c2, settings.export_dir)["rows"] >= 1
+    assert import_files(c2, settings.export_dir)["files_skipped"] >= 1  # artımlı: ikinci kez okunmaz
     r = c2.execute("SELECT ms_1, ft_home FROM matches").fetchone()
     assert r["ms_1"] == 2.0 and r["ft_home"] == 2
     c2.close()
+
+
+def test_pack_roundtrip():
+    from iddaa_arsiv.models import pack_lines, pack_scores, unpack_lines, unpack_scores
+    lines = {0.5: {"under": 11.2, "over": 1.01}, 2.5: {"under": 2.1, "over": 1.43}}
+    assert unpack_lines(pack_lines(lines)) == lines
+    sc = {"1-0": 7.14, "diğer": 17.3}
+    assert unpack_scores(pack_scores(sc)) == sc
+
+
+def test_side_by_side_table(settings, conn):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from iddaa_arsiv.web import create_app
+
+    _finished(conn, 1, (2.0, 3.2, 3.6), 2.5, (1, 0), (2, 1))
+    _finished(conn, 2, (5.0, 4.0, 1.5), 2.5, (0, 0), (0, 1))
+    client = TestClient(create_app(settings))
+    t = client.get("/").text
+    for h in ("MS 1", "X", "MS 2", "2.5 Alt", "2.5 Üst", "İY 1", "İY X", "İY 2"):
+        assert f">{h}<" in t
+    assert t.index("2.5 Üst") < t.index("name=ms_1")      # arama satırı başlığın hemen altında
+    r = client.get("/", params={"ms_1": "2.00", "tol": "0.05"}).text
+    assert "<b>1 bitmiş maç</b>" in r and "2-1" in r
+    r = client.get("/", params={"ms": "0-1"}).text
+    assert "<b>1 bitmiş maç</b>" in r
+
+
+def test_watch_interval(conn):
+    from datetime import datetime, timezone
+    from iddaa_arsiv.watch import next_interval
+    now = datetime(2030, 1, 1, 12, tzinfo=timezone.utc)
+    assert next_interval(conn, now) == 600
+    conn.execute("""INSERT INTO matches (match_id, match_key, source, sport, league, kickoff_utc, home, away,
+        status, locked, created_at, updated_at) VALUES ('w','k','t','football','L','2030-01-01T12:15:00Z',
+        'a','b','SCHEDULED',0,'x','x')""")
+    assert next_interval(conn, now) == 90
 
 
 def test_web(settings, conn):
@@ -316,10 +358,10 @@ def test_restore_csv_updates_finished_scores(conn, settings, tmp_path):
         ('m1','k','test','football','2029-01-01T18:00:00Z','A','B','SCHEDULED',0,2.0,'x','x')""")
     export_all(conn, settings.export_dir)
     local = dbm.connect(tmp_path / "local.sqlite")
-    import_csv(local, settings.export_dir)
+    import_files(local, settings.export_dir)
     conn.execute("UPDATE matches SET status='FINISHED', ft_home=1, ft_away=0 WHERE match_id='m1'")
     export_all(conn, settings.export_dir)
-    import_csv(local, settings.export_dir)  # ikinci çekişte skor yerel arşive de düşmeli
+    import_files(local, settings.export_dir)  # ikinci çekişte skor yerel arşive de düşmeli
     r = local.execute("SELECT status, ft_home FROM matches").fetchone()
     assert (r["status"], r["ft_home"]) == ("FINISHED", 1)
     local.close()
@@ -370,7 +412,7 @@ def test_closing_markets_locked_at_kickoff(conn):
         _apply(conn, [rec], at)
     from iddaa_arsiv.query import closing_markets
     cm = closing_markets(conn, "t:1")
-    assert cm["ou"] == {2.5: {"over": 1.7}}         # grup bütün olarak yenilendi
+    assert cm["ou"] == {2.5: {"under": None, "over": 1.7}}         # grup bütün olarak yenilendi
     assert cm["score"] == {"1-1": 6.5}              # maç başladıktan sonra değişmedi
 
 

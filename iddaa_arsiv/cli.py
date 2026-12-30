@@ -27,7 +27,7 @@ def cmd_init(s, a):
 
 def cmd_collect(s, a):
     from .collector import collect
-    from .export import export_all
+    from .export import export_recent
     from .providers import build_providers
 
     reports = collect(s, build_providers(s))
@@ -39,7 +39,7 @@ def cmd_collect(s, a):
     if not a.no_export:
         conn = dbm.connect(s.db_path)
         try:
-            print("Dışa aktarıldı:", export_all(conn, s.export_dir))
+            print("Dışa aktarıldı:", export_recent(conn, s.export_dir))
         finally:
             conn.close()
     if not any(r.ok for r in reports):
@@ -49,19 +49,20 @@ def cmd_collect(s, a):
 
 
 def cmd_export(s, a):
-    from .export import export_all
+    from .export import export_all, export_recent
     conn = dbm.connect(s.db_path)
     try:
-        print(export_all(conn, s.export_dir))
+        print((export_all if a.all else export_recent)(conn, s.export_dir))
     finally:
         conn.close()
 
 
-def cmd_restore_csv(s, a):
-    from .export import import_csv
+def cmd_restore(s, a):
+    from .export import import_files, recent_days
     conn = dbm.connect(s.db_path)
     try:
-        print(import_csv(conn, s.export_dir))
+        print(import_files(conn, s.export_dir, recent_days() if getattr(a, "recent", False) else None,
+                           force=getattr(a, "force", False)))
     finally:
         conn.close()
 
@@ -128,6 +129,11 @@ def cmd_query(s, a):
         print_report(res)
 
 
+def cmd_watch(s, a):
+    from .watch import watch
+    return watch(s, a.minutes, git_push=a.git_push, commit_every=a.commit_every)
+
+
 def cmd_serve(s, a):
     import uvicorn
     from .web import create_app
@@ -147,8 +153,16 @@ def main(argv=None) -> int:
     sub.add_parser("init-db", help="Tabloları oluştur")
     c = sub.add_parser("collect", help="iddaa.com'dan bülten + sonuç çek ve arşivle")
     c.add_argument("--no-export", action="store_true")
-    sub.add_parser("export", help="CSV/JSON yedek üret")
-    sub.add_parser("restore-csv", help="CSV yedekten veritabanını yeniden kur")
+    e = sub.add_parser("export", help="Günlük CSV arşiv dosyalarını yaz (varsayılan: son günler)")
+    e.add_argument("--all", action="store_true", help="Tüm günleri yaz")
+    for name in ("restore", "restore-csv"):
+        r = sub.add_parser(name, help="Günlük CSV arşivden veritabanını kur/güncelle (artımlı)")
+        r.add_argument("--recent", action="store_true", help="Yalnızca son günler (toplayıcı için hızlı)")
+        r.add_argument("--force", action="store_true", help="Değişmemiş dosyaları da yeniden oku")
+    w = sub.add_parser("watch", help="Sürekli takip: maça yaklaştıkça sıklaşan çekim")
+    w.add_argument("--minutes", type=float, default=340, help="Kaç dakika çalışsın (0 = tek tur)")
+    w.add_argument("--git-push", action="store_true", help="Arşivi düzenli olarak commit+push et")
+    w.add_argument("--commit-every", type=float, default=10, help="Kaç dakikada bir commit (vars. 10)")
     sub.add_parser("status", help="Arşiv özeti")
     q = sub.add_parser("query", help="Benzer oranlı bitmiş maçların skor istatistikleri")
     q.add_argument("--sport", choices=["football", "basketball"], default="football")
@@ -178,6 +192,6 @@ def main(argv=None) -> int:
         s.db_path = Path(a.db).resolve()
     _setup_logging(s.log_level)
     handlers = {"init-db": cmd_init, "collect": cmd_collect, "export": cmd_export,
-                "restore-csv": cmd_restore_csv, "status": cmd_status, "query": cmd_query,
+                "restore": cmd_restore, "restore-csv": cmd_restore, "watch": cmd_watch, "status": cmd_status, "query": cmd_query,
                 "serve": cmd_serve}
     return handlers[a.cmd](s, a) or 0

@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS matches (
     {_ODDS_COLS},
     closing_captured_at     TEXT,
     closing_minutes_before  REAL,
+    -- Tüm Alt/Üst çizgileri, İY Alt/Üst çizgileri, Maç Skoru ve İY Skoru (sıkıştırılmış metin)
+    ou_lines TEXT, ht_ou_lines TEXT, score_odds TEXT, ht_score_odds TEXT,
+    markets_captured_at TEXT,
     ht_home INTEGER, ht_away INTEGER,
     ft_home INTEGER, ft_away INTEGER,
     created_at TEXT NOT NULL,
@@ -52,19 +55,13 @@ CREATE TABLE IF NOT EXISTS odds_snapshots (
     minutes_to_kickoff REAL,
     {_ODDS_COLS}
 );
-CREATE INDEX IF NOT EXISTS ix_snap_match ON odds_snapshots(match_id, fetched_at);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_snap ON odds_snapshots(match_id, fetched_at, source);
 
--- Maç öncesi son oranlar: tüm Alt/Üst çizgileri, İY Alt/Üst çizgileri, Maç Skoru, İY Skoru.
--- market: ou | ht_ou | score | ht_score ; line: çizgi (skor pazarlarında 0)
--- outcome: under/over veya skor ("1-0", "diğer"). Maç kilitlenince değişmez.
-CREATE TABLE IF NOT EXISTS closing_markets (
-    match_id    TEXT NOT NULL,
-    market      TEXT NOT NULL,
-    line        REAL NOT NULL DEFAULT 0,
-    outcome     TEXT NOT NULL,
-    odd         REAL NOT NULL,
-    captured_at TEXT NOT NULL,
-    PRIMARY KEY (match_id, market, line, outcome)
+-- Yerel arşivin hangi günlük CSV dosyalarından kurulduğu (artımlı geri yükleme için)
+CREATE TABLE IF NOT EXISTS import_log (
+    path  TEXT PRIMARY KEY,
+    size  INTEGER NOT NULL,
+    mtime INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS collector_runs (
@@ -92,7 +89,32 @@ def connect(path: Path | str, create: bool = True) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = DELETE")  # tek dosya: git/artifact dostu
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+NEW_MATCH_COLS = ("ou_lines", "ht_ou_lines", "score_odds", "ht_score_odds", "markets_captured_at")
+
+
+def _migrate(conn) -> None:
+    """Eski sürüm veritabanlarını yeni şemaya getir."""
+    have = {r[1] for r in conn.execute("PRAGMA table_info(matches)")}
+    for col in NEW_MATCH_COLS:
+        if col not in have:
+            conn.execute(f"ALTER TABLE matches ADD COLUMN {col} TEXT")
+    old = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='closing_markets'").fetchone()
+    if old:
+        from .models import markets_to_columns
+        rows = conn.execute("SELECT match_id, market, line, outcome, odd, captured_at FROM closing_markets").fetchall()
+        by: dict = {}
+        for r in rows:
+            by.setdefault(r[0], {"m": [], "at": r[5]})["m"].append((r[1], r[2], r[3], r[4]))
+        for mid, v in by.items():
+            cols = markets_to_columns(v["m"])
+            if cols:
+                conn.execute(f"UPDATE matches SET {', '.join(k + '=?' for k in cols)}, markets_captured_at=? "
+                             "WHERE match_id=?", (*cols.values(), v["at"], mid))
+        conn.execute("DROP TABLE closing_markets")
 
 
 def is_healthy(path: Path | str) -> bool:

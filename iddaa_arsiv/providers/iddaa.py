@@ -252,15 +252,31 @@ class IddaaProvider(Provider):
             timeout=settings.http_timeout, max_retries=settings.http_max_retries,
             backoff_base=settings.http_backoff_base, min_interval=settings.http_min_interval,
             headers={"Origin": "https://www.iddaa.com", "Referer": "https://www.iddaa.com/"})
+        # Sürekli takip (watch) modunda çalıştırmalar arası hafıza: siteyi gereksiz yormamak için
+        self._detail_at: dict = {}    # event id -> son detay çekimi (epoch sn)
+        self._results_at: dict = {}   # (sid, gün) -> son sonuç çekimi
+        self._comps: tuple = (0.0, {})
+
+    @staticmethod
+    def detail_gap_minutes(minutes_to_kickoff: float) -> float:
+        """Maça yaklaştıkça detay (skor/çizgi oranları) daha sık yenilenir."""
+        if minutes_to_kickoff <= 20:
+            return 0       # her turda
+        if minutes_to_kickoff <= 60:
+            return 8
+        return 25
 
     def fetch(self, now: datetime) -> list[Feed]:
         feeds: list[Feed] = []
         errors: list[str] = []
-        try:
-            comps = competition_names(self.client.get_json(f"{self.s.sportsbook_base}/competitions"))
-        except Exception as exc:  # lig adları yoksa da devam: ci numarası yazılır
-            log.warning("Lig listesi alınamadı: %s", exc)
-            comps = {}
+        now_ts = now.timestamp()
+        comps = self._comps[1]
+        if now_ts - self._comps[0] > 6 * 3600 or not comps:
+            try:
+                comps = competition_names(self.client.get_json(f"{self.s.sportsbook_base}/competitions"))
+                self._comps = (now_ts, comps)
+            except Exception as exc:  # lig adları yoksa da devam: ci numarası yazılır
+                log.warning("Lig listesi alınamadı: %s", exc)
         soon: list[tuple[float, int]] = []
         for sid, sport in SPORT_IDS.items():
             url = f"{self.s.sportsbook_base}/events?st={sid}&type=0&version=0"
@@ -280,7 +296,13 @@ class IddaaProvider(Provider):
                 log.error("Bülten alınamadı (%s): %s", sport, exc)
         # Başlamasına az kalan maçların detayı: Maç Skoru, İY Skoru, tüm Alt/Üst çizgileri
         detail_events = []
-        for _, eid in sorted(soon)[: self.s.detail_max_per_run]:
+        due = []
+        for d, eid in sorted(soon):
+            last = self._detail_at.get(eid)
+            if last is None or (now_ts - last) / 60 >= self.detail_gap_minutes((d - now_ts) / 60) - 0.5:
+                due.append(eid)
+        for eid in due[: self.s.detail_max_per_run]:
+            self._detail_at[eid] = now_ts
             try:
                 js = self.client.get_json(f"{self.s.sportsbook_base}/event/{eid}")
                 ev = _payload(js)
@@ -298,6 +320,11 @@ class IddaaProvider(Provider):
         for back in range(self.s.results_lookback_days, -1, -1):
             day = (today - timedelta(days=back)).strftime("%Y%m%d")
             for sid, sport in SPORT_IDS.items():
+                # bugün her turda (devre/maç sonu skorları hemen düşsün); geçmiş günler 30 dk'da bir
+                last = self._results_at.get((sid, day))
+                if back > 0 and last is not None and now_ts - last < 30 * 60:
+                    continue
+                self._results_at[(sid, day)] = now_ts
                 url = f"{self.s.statistics_base}/live-results?sportId={sid}&date={day}"
                 try:
                     js = self.client.get_json(url)

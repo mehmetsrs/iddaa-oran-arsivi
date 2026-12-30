@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import asdict, dataclass
 
-from .models import TR_TZ, from_iso
+from .models import TR_TZ, from_iso, unpack_lines, unpack_scores
 
 
 @dataclass
@@ -24,7 +24,16 @@ class QueryParams:
     ou_line: float | None = None  # ör. 2.5 (boşsa çizgi filtrelenmez)
     league: str | None = None   # içerir (büyük/küçük harf duyarsız)
     max_minutes_before: float | None = None  # kapanış en fazla kaç dk önce yakalanmış olmalı
+    ht_score: str | None = None   # "1-0" gibi: yalnızca bu devre skoruyla bitenler
+    ft_score: str | None = None   # "2-1" gibi: yalnızca bu maç sonu skoruyla bitenler
+    team: str | None = None       # takım adı içerir
     limit_matches: int = 100
+
+
+def _parse_score(v):
+    import re
+    m = re.fullmatch(r"\s*(\d+)\s*[-:]\s*(\d+)\s*", v or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
 
 
 def _result(h: int, a: int) -> str:
@@ -73,16 +82,22 @@ def _fixed_lines(rows, lines, h_col, a_col) -> list[dict]:
     return out if n else []
 
 
+def _ou25(r) -> list:
+    """Futbolda 2.5 Alt/Üst oranları: ana çizgi 2.5 ise oradan, değilse tüm çizgiler listesinden."""
+    if r["ou_line"] == 2.5:
+        return [r["ou_under"], r["ou_over"]]
+    v = unpack_lines(r["ou_lines"]).get(2.5) if "ou_lines" in r.keys() else None
+    return [v.get("under"), v.get("over")] if v else [None, None]
+
+
 def closing_markets(conn, match_id: str) -> dict:
     """Bir maçın kapanış pazarları: {"ou": {2.5: {"under":..,"over":..}}, "score": {"1-0": 9.5}, ...}"""
-    out: dict = {"ou": {}, "ht_ou": {}, "score": {}, "ht_score": {}}
-    for r in conn.execute("SELECT market, line, outcome, odd FROM closing_markets WHERE match_id=? "
-                          "ORDER BY market, line", (match_id,)):
-        if r["market"] in ("ou", "ht_ou"):
-            out[r["market"]].setdefault(r["line"], {})[r["outcome"]] = r["odd"]
-        elif r["market"] in out:
-            out[r["market"]][r["outcome"]] = r["odd"]
-    return out
+    r = conn.execute("SELECT ou_lines, ht_ou_lines, score_odds, ht_score_odds FROM matches WHERE match_id=?",
+                     (match_id,)).fetchone()
+    if r is None:
+        return {"ou": {}, "ht_ou": {}, "score": {}, "ht_score": {}}
+    return {"ou": unpack_lines(r["ou_lines"]), "ht_ou": unpack_lines(r["ht_ou_lines"]),
+            "score": unpack_scores(r["score_odds"]), "ht_score": unpack_scores(r["ht_score_odds"])}
 
 
 def similar(conn, p: QueryParams, min_warn: int = 50, min_critical: int = 20) -> dict:
@@ -108,11 +123,18 @@ def similar(conn, p: QueryParams, min_warn: int = 50, min_critical: int = 20) ->
     if p.league:
         where.append("LOWER(league) LIKE ?")
         args.append(f"%{p.league.lower()}%")
+    for col_h, col_a, val in (("ht_home", "ht_away", p.ht_score), ("ft_home", "ft_away", p.ft_score)):
+        sc = _parse_score(val)
+        if sc:
+            where.append(f"{col_h}=? AND {col_a}=?")
+            args.extend(sc)
+    if p.team:
+        where.append("(LOWER(home) LIKE ? OR LOWER(away) LIKE ? OR LOWER(league) LIKE ?)")
+        args.extend([f"%{p.team.lower()}%"] * 3)
     if p.max_minutes_before is not None:
         where.append("closing_minutes_before <= ?")
         args.append(p.max_minutes_before)
-    if all(v is None for v in (p.ms_1, p.ms_x, p.ms_2, p.ou_under, p.ou_over)):
-        where.append("1=1")  # filtre yok: tüm bitmiş maçlar
+
     rows = conn.execute(
         f"SELECT * FROM matches WHERE {' AND '.join(where)} ORDER BY kickoff_utc DESC", args
     ).fetchall()
@@ -146,6 +168,10 @@ def similar(conn, p: QueryParams, min_warn: int = 50, min_critical: int = 20) ->
     matches = []
     for r in rows[: p.limit_matches]:
         matches.append({
+            "match_id": r["match_id"],
+            "ou25": _ou25(r) if p.sport == "football" else None,
+            "htodds": [r["ht_1"], r["ht_x"], r["ht_2"]],
+            "ht_h": r["ht_home"], "ht_a": r["ht_away"], "ft_h": r["ft_home"], "ft_a": r["ft_away"],
             "date": from_iso(r["kickoff_utc"]).astimezone(TR_TZ).strftime("%d.%m.%Y %H:%M"),
             "league": r["league"], "home": r["home"], "away": r["away"],
             "ms": [r["ms_1"], r["ms_x"], r["ms_2"]],
@@ -192,7 +218,7 @@ def upcoming(conn, sport: str, now_iso: str, limit: int = 500) -> list[dict]:
     """Bültende olan, henüz başlamamış ve oranı kayıtlı maçlar (panelde tıklanacak liste)."""
     rows = conn.execute(
         """SELECT match_id, league, kickoff_utc, home, away, ms_1, ms_x, ms_2,
-                  ou_line, ou_under, ou_over
+                  ou_line, ou_under, ou_over, ht_1, ht_x, ht_2, ou_lines
            FROM matches WHERE sport=? AND status='SCHEDULED' AND kickoff_utc > ?
              AND ms_1 IS NOT NULL ORDER BY kickoff_utc, league LIMIT ?""",
         (sport, now_iso, limit)).fetchall()

@@ -31,7 +31,7 @@ python -m iddaa_arsiv serve
 ```
 (veya Actions → son çalıştırma → Artifacts → `iddaa-arsiv-sqlite` indirip `data/` içine koyun.)
 
-**Kota:** Private repo'da ayda 2000 dk ücretsiz. `*/30` ≈ 1490 dk/ay. Public repo'da sınırsızdır,
+**Kota:** Workflow repo türünü kendisi algılar. Private repo'da ayda 2000 dk ücretsiz: `*/30` tek tur ≈ 1490 dk/ay. Public repo'da dakika sınırsızdır: iş ~5 sa 40 dk sürekli takip yapar ve bitince kendini yeniden başlatır,
 `*/10` yapabilirsiniz. GitHub zamanlanmış işleri yoğunlukta birkaç dakika–20 dk geciktirebilir.
 
 **Bilinmesi gereken risk (test edilemedi):** GitHub sunucuları ABD/Avrupa IP'lerinden çalışır.
