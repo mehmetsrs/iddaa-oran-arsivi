@@ -323,3 +323,76 @@ def test_restore_csv_updates_finished_scores(conn, settings, tmp_path):
     r = local.execute("SELECT status, ft_home FROM matches").fetchone()
     assert (r["status"], r["ft_home"]) == ("FINISHED", 1)
     local.close()
+
+
+# ---------------------------------------------------------------- ek pazarlar (gerçek detay)
+def _detail_records(sport):
+    js = load(f"iddaa_event_detail_{sport}.json")
+    ev = js["data"]
+    before = datetime.fromtimestamp(ev["d"], tz=UTC) - timedelta(minutes=5)
+    return ev, parse_bulletin({"isSuccess": True, "data": {"events": [ev]}}, {}, before)
+
+
+def test_detail_parser_extracts_all_lines_and_scores():
+    ev, recs = _detail_records("football")
+    m = parse_record(recs[0])
+    by = {}
+    for market, line, outcome, odd in m.markets:
+        by.setdefault(market, {})[(line, outcome)] = odd
+    assert len({k[0] for k in by["ou"]}) >= 3, "birden çok Alt/Üst çizgisi olmalı"
+    assert len({k[0] for k in by["ht_ou"]}) >= 2
+    raw_score = [x for x in ev["m"] if (x["t"], x["st"]) == (2, 86)][0]
+    for o in raw_score["o"]:  # sitede görünen oranla birebir
+        label = o["n"].replace(":", "-") if ":" in o["n"] else o["n"].lower()
+        assert by["score"][(0, label)] == round(o["odd"], 3)
+    assert "ht_score" in by and any(k[1] == "0-0" for k in by["ht_score"])
+
+
+def test_detail_basketball_lines_no_scores():
+    _, recs = _detail_records("basketball")
+    m = parse_record(recs[0])
+    markets = {x[0] for x in m.markets}
+    assert "ou" in markets and "score" not in markets
+    assert len({x[1] for x in m.markets if x[0] == "ou"}) >= 2
+
+
+def test_closing_markets_locked_at_kickoff(conn):
+    ko = datetime(2030, 1, 1, 17, 0, tzinfo=UTC)
+    mk1 = [{"market": "score", "line": 0, "outcome": "1-1", "odd": 6.5},
+           {"market": "ou", "line": 2.5, "outcome": "over", "odd": 1.8},
+           {"market": "ou", "line": 3.5, "outcome": "over", "odd": 2.9}]
+    mk2 = [{"market": "ou", "line": 2.5, "outcome": "over", "odd": 1.7}]  # 3.5 kalkmış
+    mk3 = [{"market": "score", "line": 0, "outcome": "1-1", "odd": 99.0}]
+    for mk, at in ((mk1, ko - timedelta(hours=2)), (mk2, ko - timedelta(minutes=5)),
+                   (mk3, ko + timedelta(minutes=1))):
+        rec = _test_rec(odds={"ms_1": 2.0, "ms_x": 3.0, "ms_2": 3.5})
+        rec["markets"] = mk
+        _apply(conn, [rec], at)
+    from iddaa_arsiv.query import closing_markets
+    cm = closing_markets(conn, "t:1")
+    assert cm["ou"] == {2.5: {"over": 1.7}}         # grup bütün olarak yenilendi
+    assert cm["score"] == {"1-1": 6.5}              # maç başladıktan sonra değişmedi
+
+
+def test_query_fixed_lines(conn):
+    _finished(conn, 1, (2.0, 3.2, 3.6), 2.5, (1, 0), (2, 1))  # 3 gol, İY 1
+    _finished(conn, 2, (2.0, 3.2, 3.6), 2.5, (0, 0), (0, 0))  # 0 gol
+    res = similar(conn, QueryParams(ms_1=2.0, ms_2=3.6), 50, 20)
+    lines = {x["line"]: x["over_pct"] for x in res["ou_lines"]}
+    assert lines == {0.5: 50.0, 1.5: 50.0, 2.5: 50.0, 3.5: 0.0, 4.5: 0.0}
+    assert {x["line"]: x["over"] for x in res["ht_ou_lines"]}[0.5] == 1
+
+
+def test_web_shows_closing_odds(settings, conn):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from iddaa_arsiv.web import create_app
+
+    ev, recs = _detail_records("football")
+    _apply(conn, recs, datetime.fromtimestamp(ev["d"], tz=UTC) - timedelta(minutes=20))
+    client = TestClient(create_app(settings))
+    t = client.get("/sorgu", params={"mac": recs[0]["match_id"]}).text
+    assert "Maç Skoru" in t and "İlk Yarı Skoru" in t and "İlk Yarı Alt/Üst" in t
+    assert "maçtan 20 dk önce" in t
+    assert "İY oranlarını da eşleştir" in t
+    assert client.get("/sorgu", params={"mac": recs[0]["match_id"], "ht": 1}).status_code == 200

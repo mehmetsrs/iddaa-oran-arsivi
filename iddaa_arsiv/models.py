@@ -36,6 +36,8 @@ MARKET_GROUPS = {
 }
 ODDS_FIELDS = tuple(f for g in MARKET_GROUPS.values() for f in g)
 LINE_FIELDS = ("ou_line", "ht_ou_line")
+# Ek kapanış pazarları (closing_markets tablosu)
+EXTRA_MARKETS = ("ou", "ht_ou", "score", "ht_score")
 
 TR_TZ = timezone(timedelta(hours=3))  # Türkiye 2016'dan beri sabit UTC+3
 
@@ -128,6 +130,7 @@ class MatchRecord:
     odds: dict = field(default_factory=dict)
     ht: tuple[int, int] | None = None
     ft: tuple[int, int] | None = None
+    markets: list = field(default_factory=list)  # [(market, line, outcome, odd)]
 
     @property
     def match_key(self) -> str:
@@ -163,7 +166,21 @@ def parse_record(raw: dict) -> MatchRecord:
     ft = _score(score.get("ft"), "MS")
     if status == "FINISHED" and ft is None:
         raise SchemaError("FINISHED ama MS skoru yok")
+    markets = []
+    for m in raw.get("markets") or []:
+        try:  # tek bir bozuk pazar satırı tüm kaydı düşürmesin
+            market = str(m["market"])
+            if market not in EXTRA_MARKETS:
+                continue
+            line = float(m.get("line") or 0)
+            outcome = str(m["outcome"]).strip()[:20]
+            odd = _num(m.get("odd"), market, False)
+            if outcome and odd is not None:
+                markets.append((market, line, outcome, odd))
+        except (KeyError, TypeError, ValueError):
+            continue
     return MatchRecord(
+        markets=markets,
         match_id=str(raw["match_id"]).strip(),
         sport=sport,
         league=str(raw.get("league") or "").strip(),

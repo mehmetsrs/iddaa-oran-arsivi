@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse
 
 from . import db as dbm
 from .models import TR_TZ, from_iso, to_iso, utcnow
-from .query import QueryParams, archive_stats, plain_summary, similar, upcoming
+from .query import QueryParams, archive_stats, closing_markets, plain_summary, similar, upcoming
 
 CSS = """
 *{box-sizing:border-box}body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
@@ -45,6 +45,9 @@ background:#f1f5f9;border-radius:5px;padding:2px 4px;margin-left:2px}
 th,td{padding:5px;border-bottom:1px solid #e2e8f0;text-align:left}th{color:#475569}
 .bar{background:#bbf7d0;height:7px;border-radius:4px}.muted{color:#64748b;font-size:12px}
 details summary{cursor:pointer;font-weight:600;color:#334155}h3{margin:4px 0 8px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{background:#f1f5f9;border-radius:6px;padding:4px 7px;
+font-size:13px;font-variant-numeric:tabular-nums}.chip b{margin-left:4px}
+.odds h4{margin:10px 0 4px;font-size:13px;color:#334155}.odds table{max-width:340px}
 @media(max-width:520px){.m{grid-template-columns:46px 1fr}.m .o{grid-column:2;text-align:left}
 .m .o b{margin:0 3px 0 0}}
 """
@@ -84,12 +87,66 @@ def _manual_form(sport: str, value: str = "") -> str:
             f"<div class=muted style='margin-top:6px'>Bültende olmayan bir maç için {label} boşlukla yazın.</div></div>")
 
 
-def _dist(title, rows):
+def _dist(title, rows, odds: dict | None = None):
     if not rows:
         return ""
+    head = "<th>iddaa oranı</th>" if odds else ""
     body = "".join(f"<tr><td>{escape(str(r['value']))}</td><td>{r['count']}</td><td>%{r['pct']}"
-                   f"<div class=bar style='width:{min(r['pct'], 100)}%'></div></td></tr>" for r in rows)
-    return f"<div class=card><h3>{title}</h3><table><tr><th>Skor</th><th>Adet</th><th>Oran</th></tr>{body}</table></div>"
+                   f"<div class=bar style='width:{min(r['pct'], 100)}%'></div></td>"
+                   + (f"<td>{_num(odds.get(r['value']))}</td>" if odds else "") + "</tr>" for r in rows)
+    return (f"<div class=card><h3>{title}</h3><table><tr><th>Skor</th><th>Adet</th><th>Gerçekleşme</th>"
+            f"{head}</tr>{body}</table></div>")
+
+
+def _lines(title, rows):
+    if not rows:
+        return ""
+    body = "".join(f"<tr><td>{r['line']}</td><td>%{r['under_pct']} <span class=muted>({r['under']})</span></td>"
+                   f"<td>%{r['over_pct']} <span class=muted>({r['over']})</span></td></tr>" for r in rows)
+    return (f"<div class=card><h3>{title} <span class=muted>({rows[0]['n']} maç)</span></h3><table>"
+            f"<tr><th>Çizgi</th><th>Alt bitti</th><th>Üst bitti</th></tr>{body}</table></div>")
+
+
+def _odds_card(r, cm: dict, basket: bool) -> str:
+    """Maçın iddaa'daki maç öncesi son oranları (kapanış)."""
+    def trio(a, b, c):
+        vals = [("1", a), ("2", c)] if basket else [("1", a), ("X", b), ("2", c)]
+        if all(v is None for _, v in vals):
+            return "<span class=muted>yok</span>"
+        return "<div class=chips>" + "".join(f"<span class=chip>{k}<b>{_num(v)}</b></span>" for k, v in vals) + "</div>"
+
+    def ou_table(d: dict, fallback):
+        if not d and fallback[0] is not None:
+            d = {fallback[0]: {"under": fallback[1], "over": fallback[2]}}
+        if not d:
+            return "<span class=muted>yok</span>"
+        rows = "".join(f"<tr><td>{line:g}</td><td>{_num(v.get('under'))}</td><td>{_num(v.get('over'))}</td></tr>"
+                       for line, v in sorted(d.items()))
+        return f"<table><tr><th>Çizgi</th><th>Alt</th><th>Üst</th></tr>{rows}</table>"
+
+    def scores(d: dict):
+        if not d:
+            return ("<span class=muted>Skor oranları maçın başlamasına 2,5 saat kala iddaa'dan "
+                    "çekilir; henüz alınmadı.</span>")
+        items = sorted(d.items(), key=lambda kv: kv[1])
+        return "<div class=chips>" + "".join(f"<span class=chip>{escape(k)}<b>{_num(v)}</b></span>"
+                                             for k, v in items) + "</div>"
+
+    when = ""
+    if r["closing_captured_at"]:
+        mins = r["closing_minutes_before"]
+        when = (f" <span class=muted>(maçtan {mins:.0f} dk önce alınan son oranlar)</span>"
+                if mins is not None else "")
+    parts = [f"<h3>iddaa maç öncesi oranlar{when}</h3>",
+             "<h4>Maç Sonucu</h4>", trio(r["ms_1"], r["ms_x"], r["ms_2"]),
+             "<h4>İlk Yarı Sonucu</h4>", trio(r["ht_1"], r["ht_x"], r["ht_2"]),
+             f"<h4>{'Toplam Sayı ' if basket else ''}Alt/Üst</h4>",
+             ou_table(cm["ou"], (r["ou_line"], r["ou_under"], r["ou_over"])),
+             f"<h4>İlk Yarı {'Toplam Sayı ' if basket else ''}Alt/Üst</h4>",
+             ou_table(cm["ht_ou"], (r["ht_ou_line"], r["ht_under"], r["ht_over"]))]
+    if not basket:
+        parts += ["<h4>Maç Skoru</h4>", scores(cm["score"]), "<h4>İlk Yarı Skoru</h4>", scores(cm["ht_score"])]
+    return "<details class='card odds' open><summary>Maç öncesi oranlar</summary>" + "".join(parts) + "</details>"
 
 
 def _three(title, d, n, basket):
@@ -148,13 +205,13 @@ def create_app(settings) -> FastAPI:
 
     @app.get("/sorgu", response_class=HTMLResponse)
     def sorgu(sport: str = "football", mac: str | None = None, oranlar: str | None = None,
-              tol: float = 0.10, ou: int = 0):
+              tol: float = 0.10, ou: int = 0, ht: int = 0):
         sport = sport if sport in ("football", "basketball") else "football"
         tol = min(max(tol, 0.01), 1.0)
         c = conn()
         try:
             stats = archive_stats(c)
-            title, err = "", None
+            title, err, odds_card, cm = "", None, "", None
             p = QueryParams(sport=sport, tol=tol)
             if mac:
                 r = c.execute("SELECT * FROM matches WHERE match_id=?", (mac,)).fetchone()
@@ -165,6 +222,10 @@ def create_app(settings) -> FastAPI:
                     p = QueryParams(sport=sport, ms_1=r["ms_1"], ms_x=r["ms_x"], ms_2=r["ms_2"], tol=tol)
                     if ou and r["ou_line"] is not None:
                         p.ou_line, p.ou_under, p.ou_over = r["ou_line"], r["ou_under"], r["ou_over"]
+                    if ht and r["ht_1"] is not None:
+                        p.ht_1, p.ht_x, p.ht_2 = r["ht_1"], r["ht_x"], r["ht_2"]
+                    cm = closing_markets(c, mac)
+                    odds_card = _odds_card(r, cm, sport == "basketball")
                     title = (f"<b>{escape(r['home'])} – {escape(r['away'])}</b> "
                              f"<span class=muted>{escape(r['league'] or '')}</span>")
             else:
@@ -188,14 +249,17 @@ def create_app(settings) -> FastAPI:
         odds_txt = " / ".join(_num(x) for x in ([p.ms_1, p.ms_2] if basket else [p.ms_1, p.ms_x, p.ms_2]))
         if p.ou_line is not None:
             odds_txt += f" · {p.ou_line} Alt {_num(p.ou_under)} Üst {_num(p.ou_over)}"
+        if p.ht_1 is not None:
+            odds_txt += f" · İY {_num(p.ht_1)} / {_num(p.ht_x)} / {_num(p.ht_2)}"
         base = {"sport": sport, **({"mac": mac} if mac else {"oranlar": oranlar or ""})}
 
         def link(label, cls="", **kw):
-            q = {**base, "tol": tol, "ou": ou, **kw}
+            q = {**base, "tol": tol, "ou": ou, "ht": ht, **kw}
             return f"<a class='btn {cls}' href='/sorgu?{urlencode(q)}'>{label}</a>"
 
         out = [f"<div class=row style='margin:8px 0'><a class='btn gray' href='/?sport={sport}'>← Maçlar</a></div>"]
-        out.append(f"<div class=card>{title}<div style='margin-top:4px'>Oranlar: <b>{odds_txt}</b></div></div>")
+        out.append(f"<div class=card>{title}<div style='margin-top:4px'>Aranan oranlar: <b>{odds_txt}</b>"
+                   f"</div></div>{odds_card}")
         cls = "warn red" if res["level"] in ("none", "critical") else "warn"
         sentences = plain_summary(res)
         body = "".join(f"<p>{s}</p>" if not s.startswith("⚠") else f"<p class='{cls}'>{escape(s)}</p>"
@@ -209,14 +273,20 @@ def create_app(settings) -> FastAPI:
         if mac and not basket:
             btns.append(link("Alt/Üst oranını da eşleştir", "gray", ou=1) if not ou
                         else link("Alt/Üst eşleştirmeyi kaldır", "gray", ou=0))
+        if mac:
+            btns.append(link("İY oranlarını da eşleştir", "gray", ht=1) if not ht
+                        else link("İY eşleştirmeyi kaldır", "gray", ht=0))
         out.append("<div class=row>" + "".join(btns) + "</div>")
         if res["n"]:
             out.append("<details class=card><summary>Ayrıntılı tablolar</summary><div class=grid>"
                        + _three("Maç Sonucu", res["ms"], res["n"], basket)
                        + _three("İlk Yarı", res["ht_ms"], res["n_with_ht"], False)
-                       + _ou("MS Alt/Üst", res["ou"]) + _ou("İY Alt/Üst", res["ht_ou"]) + "</div><div class=grid>"
-                       + _dist("En sık MS skorları", res["top_ft_scores"])
-                       + _dist("En sık İY skorları", res["top_ht_scores"])
+                       + _ou("MS Alt/Üst (maçın kendi çizgisi)", res["ou"])
+                       + _ou("İY Alt/Üst (maçın kendi çizgisi)", res["ht_ou"]) + "</div><div class=grid>"
+                       + _lines("Gol çizgilerine göre Alt/Üst", res.get("ou_lines"))
+                       + _lines("İlk yarı gol çizgilerine göre", res.get("ht_ou_lines"))
+                       + _dist("En sık MS skorları", res["top_ft_scores"], cm["score"] if cm else None)
+                       + _dist("En sık İY skorları", res["top_ht_scores"], cm["ht_score"] if cm else None)
                        + _dist("İY / MS", res["htft_results"])
                        + _dist("İY / MS skor çifti", res["top_htft_scores"]) + "</div>")
             rows = "".join(

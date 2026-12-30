@@ -112,6 +112,14 @@ def apply_record(conn, rec: MatchRecord, fetched_at: datetime, source: str,
                     closing_captured_at=?, closing_minutes_before=? WHERE match_id=?""",
                 (*[merged[f] for f in ODDS_FIELDS], to_iso(fetched_at), round(mins, 1), mid))
 
+    if prematch and not locked and rec.markets:
+        types = sorted({m[0] for m in rec.markets})
+        conn.execute(f"DELETE FROM closing_markets WHERE match_id=? AND market IN "
+                     f"({','.join('?' * len(types))})", (mid, *types))
+        conn.executemany(
+            "INSERT OR REPLACE INTO closing_markets (match_id, market, line, outcome, odd, captured_at)"
+            " VALUES (?,?,?,?,?,?)", [(mid, *m, to_iso(fetched_at)) for m in rec.markets])
+
     # Durum ve skor
     old_status = row["status"]
     new_status = rec.status if STATUS_RANK[rec.status] > STATUS_RANK[old_status] else old_status

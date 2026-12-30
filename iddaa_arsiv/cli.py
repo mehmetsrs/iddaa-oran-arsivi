@@ -96,6 +96,9 @@ def print_report(res: dict) -> None:
         if o["n"]:
             print(f"{name}: Üst %{o['over_pct']} ({o['over']})  Alt %{o['under_pct']} ({o['under']})"
                   + (f"  İade %{o['push_pct']} ({o['push']})" if o["push"] else "") + f"  [n={o['n']}]")
+    for key, name in (("ou_lines", "Gol çizgilerine göre"), ("ht_ou_lines", "İY gol çizgilerine göre")):
+        if res.get(key):
+            print(f"{name}: " + "  ".join(f"{x['line']} Üst %{x['over_pct']}" for x in res[key]))
     for key, name in (("top_ft_scores", "En sık MS skorları"), ("top_ht_scores", "En sık İY skorları"),
                       ("htft_results", "İY/MS sonuçları"), ("top_htft_scores", "En sık İY / MS skor çifti")):
         if res[key]:
@@ -111,6 +114,7 @@ def print_report(res: dict) -> None:
 def cmd_query(s, a):
     from .query import QueryParams, similar
     p = QueryParams(sport=a.sport, ms_1=a.ms1, ms_x=a.msx, ms_2=a.ms2, tol=a.tol,
+                    ht_1=a.ht1, ht_x=a.htx, ht_2=a.ht2, ht_tol=a.ht_tol,
                     ou_under=a.under, ou_over=a.over, ou_tol=a.ou_tol, ou_line=a.line,
                     league=a.league, max_minutes_before=a.max_minutes)
     conn = dbm.connect(s.db_path, create=False)
@@ -152,6 +156,10 @@ def main(argv=None) -> int:
     q.add_argument("--msx", type=float)
     q.add_argument("--ms2", type=float)
     q.add_argument("--tol", type=float, default=0.10, help="1-X-2 ± tolerans (vars. 0.10)")
+    q.add_argument("--ht1", type=float, help="İlk yarı 1 oranı")
+    q.add_argument("--htx", type=float, help="İlk yarı X oranı")
+    q.add_argument("--ht2", type=float, help="İlk yarı 2 oranı")
+    q.add_argument("--ht-tol", type=float, default=0.15)
     q.add_argument("--under", type=float, help="Alt oranı")
     q.add_argument("--over", type=float, help="Üst oranı")
     q.add_argument("--ou-tol", type=float, default=0.10)

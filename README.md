@@ -53,8 +53,13 @@ Arşiv GitHub'dan güncellenir ve panel tarayıcıda kendiliğinden açılır.
    Alt/Üst yüzdesi, en sık skor, en sık İY/MS ve oranların ima ettiği olasılıkla karşılaştırma.
 2. **Bültende olmayan maç için** oranları tek kutuya boşlukla yazın: futbol `1.85 3.40 4.20`,
    basketbol `1.45 2.70` (virgül de olur).
-3. Sonuç sayfasındaki düğmelerle aramayı genişletin (±0.20), daraltın (±0.05) veya Alt/Üst
-   oranını da eşleştirin. Ayrıntılı skor tabloları ve benzer maç listesi "Ayrıntılı tablolar"
+3. Maç sayfasının üstünde o maçın **iddaa maç öncesi son oranları** durur: Maç Sonucu,
+   İlk Yarı Sonucu, tüm **Alt/Üst** çizgileri (futbolda 0.5–4.5), tüm **İlk Yarı Alt/Üst**
+   çizgileri, **Maç Skoru** ve **İlk Yarı Skoru** oranları (basketbolda tüm toplam sayı çizgileri).
+   Altında benzer maçların her gol çizgisine göre Alt/Üst yüzdeleri ve en sık skorlar, yanlarında
+   o skorun bu maçtaki iddaa oranıyla birlikte gösterilir.
+4. Sonuç sayfasındaki düğmelerle aramayı genişletin (±0.20), daraltın (±0.05), Alt/Üst
+   oranını veya **İlk Yarı 1-X-2 oranlarını** da eşleştirin. Ayrıntılı skor tabloları ve benzer maç listesi "Ayrıntılı tablolar"
    altındadır.
 
 İşiniz bitince açılan siyah pencereyi kapatın.
@@ -82,6 +87,12 @@ Diğer seçenekler: `--msx`, `--under`, `--over`, `--ou-tol`, `--league "Süper 
    toplamı. Uzatma skoru henüz işlenmemiş (berabere görünen) basketbol maçı yazılmaz, sonraki
    çalıştırmada tekrar denenir.
 5. Durum geri gitmez (FINISHED → SCHEDULED olmaz).
+
+**Ek kapanış pazarları** (`closing_markets` tablosu): Maç Skoru, İY Skoru ve tüm Alt/Üst / İY
+Alt/Üst çizgileri iddaa'da yalnızca maç detayında (`sportsbook/event/<id>`) bulunur. Maç başına bir
+istek gerektirdiği için yalnızca başlamasına `DETAIL_WINDOW_MINUTES` (vars. 150) dk kalan maçlar
+için çekilir; kapanış için önemli olan da bu son saatlerdir. Bu oranlar da maç başlayınca kilitlenir.
+Bülten listesinden gelen çizgiler ise her çalıştırmada kaydedilir.
 
 Pazarlar: Futbol `Maç Sonucu`, `Alt/Üst` (ana çizgi 2.5), `1. Yarı Sonucu`, `1. Yarı Alt/Üst`
 (1.5, yoksa en dengeli çizgi). Basketbol `Maç Sonucu (Uzt. Dahil)` (X = boş), `Toplam Sayı Alt/Üst`,
@@ -139,6 +150,8 @@ Fixture'lar test içindir, arşiv veritabanına yazılmaz.
 (SCHEDULED/HT/FINISHED), locked, ms_1, ms_x, ms_2, ou_line, ou_under, ou_over, ht_1, ht_x, ht_2,
 ht_ou_line, ht_under, ht_over, closing_captured_at, closing_minutes_before, ht_home, ht_away,
 ft_home, ft_away, created_at, updated_at.
+`closing_markets`: maç öncesi son oranlar — market (ou / ht_ou / score / ht_score), line, outcome
+(under/over veya "1-0", "diğer"), odd, captured_at.
 `odds_snapshots`: her oran değişikliği (fetched_at, minutes_to_kickoff, tüm oran alanları).
 `collector_runs`: her çalıştırmanın özeti ve hataları.
 Saatler UTC saklanır, panelde Türkiye saatiyle (UTC+3) gösterilir.

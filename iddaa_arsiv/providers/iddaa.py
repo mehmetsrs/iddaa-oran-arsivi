@@ -22,6 +22,7 @@ yazmadan atlar ve mevcut arşiv korunur.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from ..http import HttpClient
@@ -33,9 +34,12 @@ log = logging.getLogger(__name__)
 SPORT_IDS = {1: "football", 2: "basketball"}
 
 MARKETS = {
-    "football": {"ms": (1, 1), "ou": (2, 101), "ht": (2, 88), "ht_ou": (2, 60)},
+    "football": {"ms": (1, 1), "ou": (2, 101), "ht": (2, 88), "ht_ou": (2, 60),
+                 "score": (2, 86), "ht_score": (2, 717)},
     "basketball": {"ms": (1, 2), "ou": (2, 114), "ht": (2, 621), "ht_ou": (2, 116)},
 }
+# Bülten listesi her maç için yalnızca birkaç pazar verir; Maç Skoru, İY Skoru ve tüm
+# Alt/Üst çizgileri maç detayında ({sportsbook}/event/<id>) gelir.
 _RESULT_KEYS = {"1": "1", "0": "x", "X": "x", "2": "2"}
 
 
@@ -96,6 +100,37 @@ def _over_under(markets: list[dict], preferred: float | None) -> dict:
     return {"line": line, "under": under, "over": over}
 
 
+def _score_label(n: str) -> str:
+    n = str(n).strip().replace(" ", "")
+    return n.replace(":", "-") if re.fullmatch(r"\d+\s*[:-]\s*\d+", n) else n.lower()
+
+
+def extra_markets(ev: dict, sport: str) -> list[dict]:
+    """Tüm Alt/Üst çizgileri + skor pazarları: [{market, line, outcome, odd}]."""
+    mk = MARKETS[sport]
+    out = []
+    for market in ("ou", "ht_ou"):
+        for m in _open_markets(ev, mk[market]):
+            try:
+                line = float(str(m.get("sov")).replace(",", "."))
+            except ValueError:
+                continue
+            for o in m["o"]:
+                name = str(o.get("n")).strip()
+                if name in ("Alt", "Üst") and o.get("odd") is not None:
+                    out.append({"market": market, "line": line,
+                                "outcome": "under" if name == "Alt" else "over", "odd": o["odd"]})
+    for market in ("score", "ht_score"):
+        if market not in mk:
+            continue
+        for m in _open_markets(ev, mk[market])[:1]:
+            for o in m["o"]:
+                if o.get("odd") is not None and o.get("n"):
+                    out.append({"market": market, "line": 0, "outcome": _score_label(o["n"]),
+                                "odd": o["odd"]})
+    return out
+
+
 def parse_bulletin(events_js, competitions: dict[int, str], now: datetime,
                    football_ou_line=2.5, football_ht_ou_line=1.5) -> list[dict]:
     """Bülten yanıtını normalize kayıtlara çevirir. Yalnızca başlamamış maçlar."""
@@ -135,6 +170,7 @@ def parse_bulletin(events_js, competitions: dict[int, str], now: datetime,
             "away": ev.get("an"),
             "status": "SCHEDULED",
             "odds": {k: v for k, v in odds.items() if v is not None},
+            "markets": extra_markets(ev, sport),
         })
     return out
 
@@ -225,6 +261,7 @@ class IddaaProvider(Provider):
         except Exception as exc:  # lig adları yoksa da devam: ci numarası yazılır
             log.warning("Lig listesi alınamadı: %s", exc)
             comps = {}
+        soon: list[tuple[float, int]] = []
         for sid, sport in SPORT_IDS.items():
             url = f"{self.s.sportsbook_base}/events?st={sid}&type=0&version=0"
             try:
@@ -233,9 +270,30 @@ class IddaaProvider(Provider):
                 recs = parse_bulletin(js, comps, fetched, self.s.football_ou_line,
                                       self.s.football_ht_ou_line)
                 feeds.append(Feed("bulletin", fetched, recs, label=f"bülten/{sport}"))
+                horizon = fetched.timestamp() + self.s.detail_window_minutes * 60
+                for ev in _payload(js, "events"):
+                    d = ev.get("d") if isinstance(ev, dict) else None
+                    if isinstance(d, (int, float)) and fetched.timestamp() < d <= horizon:
+                        soon.append((d, ev.get("i")))
             except Exception as exc:
                 errors.append(f"bülten/{sport}: {exc}")
                 log.error("Bülten alınamadı (%s): %s", sport, exc)
+        # Başlamasına az kalan maçların detayı: Maç Skoru, İY Skoru, tüm Alt/Üst çizgileri
+        detail_events = []
+        for _, eid in sorted(soon)[: self.s.detail_max_per_run]:
+            try:
+                js = self.client.get_json(f"{self.s.sportsbook_base}/event/{eid}")
+                ev = _payload(js)
+                if isinstance(ev, dict) and ev.get("i") == eid:
+                    detail_events.append(ev)
+            except Exception as exc:
+                errors.append(f"detay/{eid}: {exc}")
+                log.warning("Maç detayı alınamadı (%s): %s", eid, exc)
+        if detail_events:
+            fetched = datetime.now(timezone.utc).replace(microsecond=0)
+            recs = parse_bulletin({"isSuccess": True, "data": {"events": detail_events}}, comps,
+                                  fetched, self.s.football_ou_line, self.s.football_ht_ou_line)
+            feeds.append(Feed("bulletin", fetched, recs, label=f"detay/{len(detail_events)} maç"))
         today = now.astimezone(TR_TZ).date()
         for back in range(self.s.results_lookback_days, -1, -1):
             day = (today - timedelta(days=back)).strftime("%Y%m%d")

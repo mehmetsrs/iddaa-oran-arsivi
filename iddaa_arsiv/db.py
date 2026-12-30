@@ -54,6 +54,19 @@ CREATE TABLE IF NOT EXISTS odds_snapshots (
 );
 CREATE INDEX IF NOT EXISTS ix_snap_match ON odds_snapshots(match_id, fetched_at);
 
+-- Maç öncesi son oranlar: tüm Alt/Üst çizgileri, İY Alt/Üst çizgileri, Maç Skoru, İY Skoru.
+-- market: ou | ht_ou | score | ht_score ; line: çizgi (skor pazarlarında 0)
+-- outcome: under/over veya skor ("1-0", "diğer"). Maç kilitlenince değişmez.
+CREATE TABLE IF NOT EXISTS closing_markets (
+    match_id    TEXT NOT NULL,
+    market      TEXT NOT NULL,
+    line        REAL NOT NULL DEFAULT 0,
+    outcome     TEXT NOT NULL,
+    odd         REAL NOT NULL,
+    captured_at TEXT NOT NULL,
+    PRIMARY KEY (match_id, market, line, outcome)
+);
+
 CREATE TABLE IF NOT EXISTS collector_runs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     provider    TEXT NOT NULL,

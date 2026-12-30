@@ -32,6 +32,8 @@ class Settings:
     results_lookback_days: int = 2
     football_ou_line: float = 2.5
     football_ht_ou_line: float = 1.5
+    detail_window_minutes: int = 150   # başlamasına bu kadar dk kalan maçların detayını çek
+    detail_max_per_run: int = 80
     http_timeout: float = 20.0
     http_max_retries: int = 4
     http_backoff_base: float = 2.0
@@ -71,6 +73,8 @@ def get_settings() -> Settings:
     s.results_lookback_days = num("RESULTS_LOOKBACK_DAYS", s.results_lookback_days, int)
     s.football_ou_line = num("FOOTBALL_OU_LINE", s.football_ou_line, float)
     s.football_ht_ou_line = num("FOOTBALL_HT_OU_LINE", s.football_ht_ou_line, float)
+    s.detail_window_minutes = num("DETAIL_WINDOW_MINUTES", s.detail_window_minutes, int)
+    s.detail_max_per_run = num("DETAIL_MAX_PER_RUN", s.detail_max_per_run, int)
     s.http_timeout = num("HTTP_TIMEOUT", s.http_timeout, float)
     s.http_max_retries = num("HTTP_MAX_RETRIES", s.http_max_retries, int)
     s.http_backoff_base = num("HTTP_BACKOFF_BASE", s.http_backoff_base, float)

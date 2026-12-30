@@ -31,13 +31,15 @@ def export_all(conn, export_dir: Path) -> dict:
                          export_dir / "matches.csv", export_dir / "matches.json"),
         "odds_snapshots": _dump(conn, "SELECT * FROM odds_snapshots ORDER BY id",
                                 export_dir / "odds_snapshots.csv"),
+        "closing_markets": _dump(conn, "SELECT * FROM closing_markets ORDER BY match_id, market, "
+                                 "line, outcome", export_dir / "closing_markets.csv"),
     }
 
 
 def import_csv(conn, export_dir: Path) -> dict:
     """CSV yedekten veritabanını yeniden kur (SQLite dosyası kaybolursa)."""
     out = {}
-    for table in ("matches", "odds_snapshots"):
+    for table in ("matches", "odds_snapshots", "closing_markets"):
         path = export_dir / f"{table}.csv"
         if not path.exists():
             continue
@@ -52,6 +54,8 @@ def import_csv(conn, export_dir: Path) -> dict:
                 if table == "matches":  # biten maçın skoru vb. güncellenmiş olabilir -> UPSERT
                     sql += " ON CONFLICT(match_id) DO UPDATE SET " + ", ".join(
                         f"{c}=excluded.{c}" for c in cols if c != "match_id")
+                elif table == "closing_markets":  # kapanmamış maçta oran değişmiş olabilir
+                    sql = sql.replace("INSERT INTO", "INSERT OR REPLACE INTO", 1)
                 else:
                     sql = sql.replace("INSERT INTO", "INSERT OR IGNORE INTO", 1)
                 conn.execute(sql, vals)

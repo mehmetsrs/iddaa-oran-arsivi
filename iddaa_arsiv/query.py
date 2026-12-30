@@ -14,6 +14,10 @@ class QueryParams:
     ms_x: float | None = None
     ms_2: float | None = None
     tol: float = 0.10           # 1-X-2 için ± mutlak tolerans
+    ht_1: float | None = None   # İlk yarı 1-X-2 (isteğe bağlı)
+    ht_x: float | None = None
+    ht_2: float | None = None
+    ht_tol: float = 0.15
     ou_under: float | None = None
     ou_over: float | None = None
     ou_tol: float = 0.10        # Alt/Üst için ± mutlak tolerans
@@ -53,6 +57,34 @@ def _ou(rows, line_col, h_col, a_col):
             "over_pct": _pct(over, n), "under_pct": _pct(under, n), "push_pct": _pct(push, n)}
 
 
+# Her benzer maçın gol/sayı toplamı sabit çizgilere göre (maçın kendi çizgisinden bağımsız)
+FT_LINES = {"football": (0.5, 1.5, 2.5, 3.5, 4.5), "basketball": ()}
+HT_LINES = {"football": (0.5, 1.5, 2.5), "basketball": ()}
+
+
+def _fixed_lines(rows, lines, h_col, a_col) -> list[dict]:
+    totals = [r[h_col] + r[a_col] for r in rows if r[h_col] is not None and r[a_col] is not None]
+    n = len(totals)
+    out = []
+    for line in lines:
+        over = sum(t > line for t in totals)
+        out.append({"line": line, "n": n, "over": over, "under": n - over,
+                    "over_pct": _pct(over, n), "under_pct": _pct(n - over, n)})
+    return out if n else []
+
+
+def closing_markets(conn, match_id: str) -> dict:
+    """Bir maçın kapanış pazarları: {"ou": {2.5: {"under":..,"over":..}}, "score": {"1-0": 9.5}, ...}"""
+    out: dict = {"ou": {}, "ht_ou": {}, "score": {}, "ht_score": {}}
+    for r in conn.execute("SELECT market, line, outcome, odd FROM closing_markets WHERE match_id=? "
+                          "ORDER BY market, line", (match_id,)):
+        if r["market"] in ("ou", "ht_ou"):
+            out[r["market"]].setdefault(r["line"], {})[r["outcome"]] = r["odd"]
+        elif r["market"] in out:
+            out[r["market"]][r["outcome"]] = r["odd"]
+    return out
+
+
 def similar(conn, p: QueryParams, min_warn: int = 50, min_critical: int = 20) -> dict:
     where = ["status='FINISHED'", "ft_home IS NOT NULL", "sport=?"]
     args: list = [p.sport]
@@ -65,6 +97,9 @@ def similar(conn, p: QueryParams, min_warn: int = 50, min_critical: int = 20) ->
     rng("ms_1", p.ms_1, p.tol)
     rng("ms_x", p.ms_x, p.tol)
     rng("ms_2", p.ms_2, p.tol)
+    rng("ht_1", p.ht_1, p.ht_tol)
+    rng("ht_x", p.ht_x, p.ht_tol)
+    rng("ht_2", p.ht_2, p.ht_tol)
     rng("ou_under", p.ou_under, p.ou_tol)
     rng("ou_over", p.ou_over, p.ou_tol)
     if p.ou_line is not None:
@@ -128,6 +163,8 @@ def similar(conn, p: QueryParams, min_warn: int = 50, min_critical: int = 20) ->
         "ht_ms": three(ht_res, n_ht),
         "ou": _ou(rows, "ou_line", "ft_home", "ft_away"),
         "ht_ou": _ou(rows, "ht_ou_line", "ht_home", "ht_away"),
+        "ou_lines": _fixed_lines(rows, FT_LINES[p.sport], "ft_home", "ft_away"),
+        "ht_ou_lines": _fixed_lines(rows, HT_LINES[p.sport], "ht_home", "ht_away"),
         "top_ft_scores": _dist(ft_sc, n, 10),
         "top_ht_scores": _dist(ht_sc, n_ht, 10),
         "top_htft_scores": _dist(htft_sc, n_ht, 10),
@@ -198,7 +235,13 @@ def plain_summary(res: dict) -> list[str]:
         parts = [f"{k}: %{i}" for k, i in zip(keys, imp)]
         out.append("Karşılaştırma için, bu oranların ima ettiği olasılık → " + ", ".join(parts) + ".")
     ou = res["ou"]
-    if ou["n"]:
+    if res.get("ou_lines"):
+        out.append("Gol çizgilerine göre Üst: " + " · ".join(
+            f"<b>{x['line']}</b> %{x['over_pct']}" for x in res["ou_lines"]) + ".")
+        if res.get("ht_ou_lines"):
+            out.append("İlk yarı gol çizgilerine göre Üst: " + " · ".join(
+                f"<b>{x['line']}</b> %{x['over_pct']}" for x in res["ht_ou_lines"]) + ".")
+    elif ou["n"]:
         out.append(f"Maçların <b>%{ou['over_pct']}</b>'i Üst, <b>%{ou['under_pct']}</b>'i Alt bitti "
                    f"(her maç kendi çizgisine göre, {ou['n']} maç).")
     if res["top_ft_scores"]:

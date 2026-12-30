@@ -41,6 +41,17 @@ def main():
         js["_captured"] = stamp
         (OUT / f"iddaa_bulletin_{sport}.json").write_text(
             json.dumps(js, ensure_ascii=False, indent=1), encoding="utf-8")
+    # Maç detayı (Maç Skoru, İY Skoru, tüm Alt/Üst çizgileri) — her spordan bir maç
+    for sid, sport in SPORT_IDS.items():
+        js = c.get_json(f"{s.sportsbook_base}/events?st={sid}&type=0&version=0")
+        evs = sorted((e for e in js["data"]["events"] if e.get("m")), key=lambda e: -(e.get("oc") or 0))
+        det = c.get_json(f"{s.sportsbook_base}/event/{evs[0]['i']}")
+        wanted = set(MARKETS[sport].values())
+        det["data"]["m"] = [m for m in det["data"]["m"] if (m.get("t"), m.get("st")) in wanted]
+        used_ci.add(det["data"].get("ci"))
+        det["_captured"] = stamp
+        (OUT / f"iddaa_event_detail_{sport}.json").write_text(
+            json.dumps(det, ensure_ascii=False, indent=1), encoding="utf-8")
     comps = c.get_json(f"{s.sportsbook_base}/competitions")
     comps["data"] = [x for x in comps["data"] if x.get("i") in used_ci]
     comps["_captured"] = stamp
