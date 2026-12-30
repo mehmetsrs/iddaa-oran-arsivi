@@ -73,7 +73,10 @@ jobs:
           done
           echo "Push başarısız" && exit 1
 
+      # İsteğe bağlı kolaylık: asıl arşiv repodaki CSV'lerdir. Hesabın artifact kotası
+      # doluysa bu adım başarısız olur ama iş kırmızıya düşmez.
       - name: SQLite artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: iddaa-arsiv-sqlite
