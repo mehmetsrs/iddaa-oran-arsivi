@@ -1,7 +1,7 @@
 """Ana sayfa: yan yana oran tablosu + başlığın hemen altında sütun sütun arama satırı.
 
-Futbol    : Tarih | Maç | MS1 | X | MS2 | 2.5 Alt | 2.5 Üst | İY | İY1 | İYX | İY2 | MS
-Basketbol : Tarih | Maç | MS1 | MS2 | Çizgi | Alt | Üst | İY | İY1 | İYX | İY2 | MS
+Futbol    : Tarih | Maç | MS1 | X | MS2 | 2.5 Alt | 2.5 Üst | İY | D.A. MS1 X MS2 | D.A. Çizgi Alt Üst | MS
+Basketbol : Tarih | Maç | MS1 | MS2 | Çizgi | Alt | Üst | İY | D.A. 1 2 | D.A. Çizgi Alt Üst | MS
 """
 from __future__ import annotations
 
@@ -64,13 +64,12 @@ def render_table(conn, settings, q: dict) -> str:
     DA = ([("da1", "D.A. 1", "live_ms_1"), ("da2", "D.A. 2", "live_ms_2"), ("dl", "D.A. Çizgi", None),
            ("du", "D.A. Alt", None), ("do", "D.A. Üst", None)] if basket else
           [("da1", "D.A. MS 1", "live_ms_1"), ("dax", "D.A. X", "live_ms_x"), ("da2", "D.A. MS 2", "live_ms_2"),
-           ("h1", "2Y 1", "h2_1"), ("hx", "2Y X", "h2_x"), ("h2", "2Y 2", "h2_2"),
            ("dl", "D.A. Çizgi", None), ("du", "D.A. Alt", None), ("do", "D.A. Üst", None)])
     PRE_IDX = {"da1": 9, "dax": 10, "da2": 11, "h1": 12, "hx": 13, "h2": 14, "du": 15, "do": 16}
     DA_IDX = ({"da1": 0, "da2": 2, "dl": 6, "du": 7, "do": 8} if basket else
               {"da1": 0, "dax": 1, "da2": 2, "h1": 3, "hx": 4, "h2": 5, "dl": 6, "du": 7, "do": 8})
     dv = {k: _f(q.get(k)) for k, _, _ in DA}
-    da_grp = {"da1", "h1", "dl"}
+    da_grp = {"da1", "dl"}
     iy, ms, takim = (q.get("iy") or "").strip(), (q.get("ms") or "").strip(), (q.get("takim") or "").strip()
     pick = q.get("pick")
     has_filter = any(x is not None for x in v.values()) or any(x is not None for x in dv.values()) \
@@ -87,7 +86,7 @@ def render_table(conn, settings, q: dict) -> str:
 
     head = ("<tr><th class=l>Tarih</th><th class=l>Maç</th>"
             + "".join(th(h, k) for h, k in zip(head_odds, odds_cols))
-            + th("İY", "iy") + th("İY 1", "ht_1") + th("İY X") + th("İY 2")
+            + th("İY", "iy")
             + "".join(f"<th class='{'grp ' if k in da_grp else ''}da'>{lbl}</th>" for k, lbl, _ in DA)
             + th("MS") + "</tr>")
 
@@ -104,10 +103,10 @@ def render_table(conn, settings, q: dict) -> str:
     filt = ("<tr class=f><td class=l><span class=tm>ara ↓</span></td>"
             f"<td class=l>{inp('takim', 'takım / lig', 'l')}</td>"
             + "".join(ftd(inp(k), k) for k in odds_cols)
-            + ftd(inp("iy", "1-0"), "iy") + ftd(inp("ht_1"), "ht_1") + ftd(inp("ht_x")) + ftd(inp("ht_2"))
+            + ftd(inp("iy", "1-0"), "iy")
             + "".join(f"<td{' class=grp' if k in da_grp else ''}>{inp(k)}</td>" for k, _, _ in DA)
             + ftd(inp("ms", "2-1")) + "</tr>")
-    ncols = 12 + len(DA)
+    ncols = 9 + len(DA)
 
     tol_opts = "".join(f"<option value={t}{' selected' if abs(t - tol) < 1e-9 else ''}>±{t:.2f}</option>"
                        for t in TOLS)
@@ -177,7 +176,7 @@ def render_table(conn, settings, q: dict) -> str:
                 f"<td class='l mt'>{escape(m['home'])} – {escape(m['away'])}"
                 f"<div class=tm>{escape(m['league'] or '')} · <a href='/sorgu?{urlencode({'mac': m['match_id']})}' "
                 f"onclick='event.stopPropagation()'>tüm oranlar</a></div></td>"
-                + "".join(a) + "<td class=grp>–</td>" + "".join(b)
+                + "".join(a) + "<td class=grp>–</td>"
                 + "".join(f"<td{' class=grp' if k in da_grp else ''}>–</td>" for k, _, _ in DA) + "<td>–</td></tr>")
 
     fin = res["matches"] if res else []
@@ -231,7 +230,7 @@ def render_table(conn, settings, q: dict) -> str:
             f"<tr><td class=l>{escape(m['date'][:5])} {escape(m['date'][-5:])}<div class=tm>{escape(m['date'][6:10])}"
             f"</div></td><td class='l mt'>{escape(m['home'])} – {escape(m['away'])}"
             f"<div class=tm>{escape(m['league'] or '')}</div></td>" + "".join(a)
-            + f"<td class='grp sc'>{escape(m['ht'] or '–')}</td>" + "".join(b) + dcells
+            + f"<td class='grp sc'>{escape(m['ht'] or '–')}</td>" + dcells
             + f"<td class=sc>{escape(m['ft'])}</td></tr>")
 
     tabs = (f"<div class=tabs><a href='/?sport=football'{' class=on' if not basket else ''}>⚽ Futbol</a>"

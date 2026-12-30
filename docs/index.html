@@ -89,7 +89,7 @@ function F(){const o={};document.querySelectorAll('tr.f input').forEach(i=>o[i.n
 // Alt/Üst" pazarı yok; 2. yarıda gereken gol = çizgi - devre golleri). Basketbol: MS + Toplam Sayı.
 function dcols(){return sport==='b'
   ?[['D.A. 1','da1','grp'],['D.A. 2','da2'],['D.A. Çizgi','dl','grp'],['D.A. Alt','du'],['D.A. Üst','do']]
-  :[['D.A. MS 1','da1','grp'],['D.A. X','dax'],['D.A. MS 2','da2'],['2Y 1','h1','grp'],['2Y X','hx'],['2Y 2','h2'],['D.A. Çizgi','dl','grp'],['D.A. Alt','du'],['D.A. Üst','do']]}
+  :[['D.A. MS 1','da1','grp'],['D.A. X','dax'],['D.A. MS 2','da2'],['D.A. Çizgi','dl','grp'],['D.A. Alt','du'],['D.A. Üst','do']]}
 const pre=v=>v==null?'':` <span class="pre">(${n2(v)})</span>`;
 function dacell(k,r,o){ // devre arası değeri + (maç öncesi)
   if(k==='dl'){if(o.dl==null)return '';
@@ -100,8 +100,8 @@ function drawHead(keep){
   const old=keep?F():{};
   const c=cols();
   const inp=(nm,ph='',cl='')=>`<input name="${nm}" value="${esc(old[nm]||'')}" placeholder="${ph}" inputmode="${['takim','iy','ms'].includes(nm)?'text':'decimal'}" ${cl?`class="${cl}"`:''}>`;
-  $('head').innerHTML=`<tr><th class="l st">Maç</th>${c.map(x=>`<th class="${x[2]||''}">${x[0]}</th>`).join('')}<th class="grp">İY</th><th class="grp">İY 1</th><th>İY X</th><th>İY 2</th>${dhead()}<th class="grp">MS</th></tr>`+
-   `<tr class="f"><td class="l st">${inp('takim','takım / lig','l')}</td>${c.map(x=>`<td class="${x[2]||''}">${inp(x[1])}</td>`).join('')}<td class="grp">${inp('iy','1-0')}</td><td class="grp">${inp('i1')}</td><td>${inp('ix')}</td><td>${inp('i2')}</td>${dcols().map(x=>`<td class="${x[2]||''}">${inp(x[1])}</td>`).join('')}<td class="grp">${inp('ms','2-1')}</td></tr>`;
+  $('head').innerHTML=`<tr><th class="l st">Maç</th>${c.map(x=>`<th class="${x[2]||''}">${x[0]}</th>`).join('')}<th class="grp">İY</th>${dhead()}<th class="grp">MS</th></tr>`+
+   `<tr class="f"><td class="l st">${inp('takim','takım / lig','l')}</td>${c.map(x=>`<td class="${x[2]||''}">${inp(x[1])}</td>`).join('')}<td class="grp">${inp('iy','1-0')}</td>${dcols().map(x=>`<td class="${x[2]||''}">${inp(x[1])}</td>`).join('')}<td class="grp">${inp('ms','2-1')}</td></tr>`;
   document.querySelectorAll('tr.f input').forEach(i=>{i.addEventListener('input',deb);i.addEventListener('keydown',e=>{if(e.key==='Enter'){i.blur();run()}})});
 }
 let tm=null;function deb(){clearTimeout(tm);tm=setTimeout(()=>{shown=200;run()},450)}
@@ -139,7 +139,7 @@ function matcher(f,tol){
 function run(){
   const f=F(), tol=parseFloat($('tol').value), mt=matcher(f,tol);
   const iy=score(f.iy), ms=score(f.ms);
-  const c=cols(), dc=dcols(), rows=[], NC=c.length+6+dc.length;
+  const c=cols(), dc=dcols(), rows=[], NC=c.length+3+dc.length;
   liveRows(rows,NC,mt);
   // ---- bülten ----
   const nowTR=new Date(Date.now()+3*3600e3).toISOString().slice(0,16).replace('T',' ');
@@ -150,7 +150,7 @@ function run(){
     ups.forEach((m,i)=>{const o=upOdds(m);
       rows.push(`<tr class="up${m===pick?' pick':''}" data-i="${UP.indexOf(m)}"><td class="l mt st">${esc(m.h)} – ${esc(m.a)}<div class="tm">${esc(m.t.slice(8,10)+'.'+m.t.slice(5,7)+' '+m.t.slice(11))} · ${esc(m.lg)}</div></td>`+
         c.map(x=>`<td class="${x[2]||''}">${x[1]==='cz'?(o.cz??''):n2(o[x[1]])}</td>`).join('')+
-        `<td class="grp">–</td><td class="grp">${n2(o.i1)}</td><td>${n2(o.ix)}</td><td>${n2(o.i2)}</td>${dc.map(x=>`<td class="${x[2]||''}">–</td>`).join('')}<td class="grp">–</td></tr>`);
+        `<td class="grp">–</td>${dc.map(x=>`<td class="${x[2]||''}">–</td>`).join('')}<td class="grp">–</td></tr>`);
       if(m===pick)rows.push(`<tr class="det"><td colspan="${NC}"><div class="vw">${detail(m)}</div></td></tr>`);
     });
   }
@@ -171,7 +171,7 @@ function run(){
     const cell=(k,v,g,ww)=>`<td class="${[g||'',ww[k]?'win':''].join(' ').trim()}">${v}</td>`;
     rows.push(`<tr><td class="l mt st">${esc(r[H])} – ${esc(r[A])}<div class="tm">${esc(r[D].slice(8,10)+'.'+r[D].slice(5,7)+'.'+r[D].slice(0,4)+' '+r[D].slice(11))} · ${esc(r[LG])}</div></td>`+
       c.map(x=>cell(x[1],x[1]==='cz'?(o.cz??''):n2(o[x[1]]),x[2],w)).join('')+
-      `<td class="grp sc">${r[IH]==null?'–':r[IH]+'-'+r[IA]}</td>`+cell('i1',n2(o.i1),'grp',wh)+cell('ix',n2(o.ix),'',wh)+cell('i2',n2(o.i2),'',wh)+
+      `<td class="grp sc">${r[IH]==null?'–':r[IH]+'-'+r[IA]}</td>`+
       dc.map(x=>cell(x[1],dacell(x[1],r,o),x[2],wh)).join('')+
       `<td class="grp sc">${r[FH]}-${r[FA]}</td></tr>`);
   }
@@ -201,7 +201,7 @@ function liveRows(rows,NC,mt){
       return d[ix]==null?'':n2(d[ix])+pre(d[px]);};
     rows.push(`<tr class="up lv${m.st==='DA'?' lvda':''}${m===livePick?' pick':''}" data-l="${LIVE.indexOf(m)}"><td class="l mt st"><span class="lvb">${esc(when)}</span> ${esc(m.h)} – ${esc(m.a)}<div class="tm">${esc(m.t.slice(11))} · ${esc(m.lg)}</div></td>`+
       c.map(x=>`<td class="${x[2]||''}">${x[1]==='cz'?(o.cz??''):n2(o[x[1]])}</td>`).join('')+
-      `<td class="grp sc">${ht}</td><td class="grp">${n2(o.i1)}</td><td>${n2(o.ix)}</td><td>${n2(o.i2)}</td>`+
+      `<td class="grp sc">${ht}</td>`+
       dc.map(x=>`<td class="${x[2]||''}">${dv(x[1])}</td>`).join('')+
       `<td class="grp sc lvs">${m.sc?m.sc.join('-'):'–'}</td></tr>`);
     if(m===livePick){

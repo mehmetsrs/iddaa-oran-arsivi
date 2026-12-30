@@ -305,8 +305,10 @@ def test_side_by_side_table(settings, conn):
     _finished(conn, 2, (5.0, 4.0, 1.5), 2.5, (0, 0), (0, 1))
     client = TestClient(create_app(settings))
     t = client.get("/").text
-    for h in ("MS 1", "X", "MS 2", "2.5 Alt", "2.5 Üst", "İY 1", "İY X", "İY 2"):
+    for h in ("MS 1", "X", "MS 2", "2.5 Alt", "2.5 Üst", "İY", "D.A. MS 1", "D.A. Alt", "D.A. Üst"):
         assert f">{h}<" in t
+    for h in ("İY 1", "İY X", "İY 2", "2Y 1", "2Y X", "2Y 2"):   # kullanıcı isteğiyle kaldırıldı
+        assert f">{h}<" not in t
     assert t.index("2.5 Üst") < t.index("name=ms_1")      # arama satırı başlığın hemen altında
     r = client.get("/", params={"ms_1": "2.00", "tol": "0.05"}).text
     assert "<b>1 bitmiş maç</b>" in r and "2-1" in r
