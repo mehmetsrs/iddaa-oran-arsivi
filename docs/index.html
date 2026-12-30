@@ -50,7 +50,7 @@ td .vw{position:sticky;left:6px;max-width:calc(100vw - 40px);white-space:normal}
     <label>Arşiv <select id="yrs" onchange="loadYears().then(run)"><option value="2">son 2 yıl</option><option value="all">tüm yıllar</option></select></label>
     <button class="g" onclick="clearF()">Temizle</button>
   </div>
-  <p class="hint">Başlığın altındaki kutulara oran yazın (boş = filtre yok). Bülten maçına dokununca oranları kutulara gelir ve tüm oranları açılır. Kahverengi sütunlar devre arasında iddaa'nın yenilediği oranlardır (D.A. = devre arası, 2Y = 2. yarı); parantez içi maç öncesi oranıdır. Tablo sağa kaydırılır.</p>
+  <p class="hint">Başlığın altındaki kutulara oran yazın (boş = filtre yok). Bülten maçına dokununca oranları kutulara gelir ve tüm oranları açılır. Sayfa açıkken her dakika kendiliğinden yenilenir. Kahverengi sütunlar devre arasında iddaa'nın yenilediği oranlardır (D.A. = devre arası, 2Y = 2. yarı); parantez içi maç öncesi oranıdır. Tablo sağa kaydırılır.</p>
   <div id="sum" class="sum" style="display:none"></div>
   <div class="wrap"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
   <div id="load">Veri yükleniyor…</div>
@@ -257,6 +257,17 @@ function summary(rows){
     try{LIVE=await getJSON('data/live.json')}catch(e){LIVE=[]}
   }catch(e){$('meta').textContent='Veri alınamadı, sayfayı yenileyin.'}
   await loadYears();run();
+  // Canlı: sayfa açıkken devre arası oranları ve bülten her dakika kendiliğinden yenilenir
+  setInterval(async()=>{
+    if(document.hidden)return;
+    try{
+      const [l,u,m]=await Promise.all([getJSON('data/live.json'),getJSON('data/upcoming.json'),getJSON('data/meta.json')]);
+      const changed=JSON.stringify(l)!==JSON.stringify(LIVE)||u.length!==UP.length||m.updated!==(META&&META.updated);
+      LIVE=l;UP=u;META=m;
+      $('meta').textContent=`Arşivde sonucu belli ${m.finished.football} futbol + ${m.finished.basketball} basketbol maçı · son güncelleme ${m.updated} · canlı`;
+      if(changed&&!document.activeElement.closest('tr.f'))run();  // kutuya yazarken araya girme
+    }catch(e){}
+  },60000);
 })();
 </script>
 </body>
